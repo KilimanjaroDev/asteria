@@ -23,7 +23,7 @@
   position: relative;
   isolation: isolate;
   width: min(100%, 430px);
-  aspect-ratio: 9 / 16;
+  min-height: max(calc(100svh - 56px), 800px);
   padding: 52px 56px 30px;
   overflow: hidden;
   border: 1px solid #a87d45;
@@ -94,7 +94,7 @@
 .auth-card--onboarding {
   display: flex;
   flex-direction: column;
-  min-height: calc(100svh - 56px);
+  min-height: max(calc(100svh - 56px), 800px);
   align-items: center;
   padding-top: 40px;
   padding-bottom: 26px;
@@ -199,7 +199,7 @@
   }
 
   50% {
-    transform: translateY(-3px) scale(1.006);
+    transform: translateY(-5px) scale(1.012);
   }
 }
 
@@ -238,7 +238,9 @@
   display: block;
   width: 100%;
   height: auto;
+  animation: gentle-breathing 6s ease-in-out infinite;
   mix-blend-mode: darken;
+  transform-origin: center 70%;
 }
 
 .character-options {
@@ -655,6 +657,7 @@
   }
 
   .auth-card {
+    min-height: max(calc(100svh - 24px), 800px);
     padding: 48px 27px 24px;
   }
 
@@ -672,7 +675,7 @@
 
   .auth-card--onboarding {
     display: flex;
-    min-height: calc(100svh - 24px);
+    min-height: max(calc(100svh - 24px), 800px);
     align-items: center;
     padding-right: 18px;
     padding-top: 34px;
@@ -681,7 +684,7 @@
 
   .auth-card--character-creation {
     display: flex;
-    min-height: calc(100svh - 24px);
+    min-height: max(calc(100svh - 24px), 800px);
     align-items: center;
     padding-right: 18px;
     padding-top: 34px;
@@ -757,7 +760,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .brand,
-  .couple-art {
+  .couple-art,
+  .character-stage__art {
     animation: none;
   }
 

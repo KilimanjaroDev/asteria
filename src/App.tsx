@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import cornerImage from '../img/corner.png'
 import coupleImage from '../img/couple_1.jpeg'
 import characterArtImage from '../img/couple_3.jpeg'
 import crestImage from '../img/logo_1.png'
+import backgroundMusic from '../sounds/main_1.mp3'
 import './App.css'
 
 type Language = 'en' | 'uk'
@@ -23,6 +24,7 @@ const translations = {
     googleSignIn: 'Continue with Google',
     appleSignIn: 'Continue with Apple',
     musicToggle: 'Toggle background music',
+    musicPlaybackError: 'Background music could not be played.',
     invalidCredentials: 'Incorrect local test credentials. Please try again.',
     enterYourName: 'Enter your name',
     startJourney: 'Start your journey',
@@ -52,6 +54,7 @@ const translations = {
     googleSignIn: 'Продовжити через Google',
     appleSignIn: 'Продовжити через Apple',
     musicToggle: 'Перемкнути фонову музику',
+    musicPlaybackError: 'Не вдалося відтворити фонову музику.',
     invalidCredentials: 'Невірні тестові облікові дані. Спробуйте ще раз.',
     enterYourName: 'Введіть своє ім’я',
     startJourney: 'Розпочати подорож',
@@ -134,11 +137,13 @@ function AppleIcon() {
 function App() {
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [musicEnabled, setMusicEnabled] = useState(true)
+  const [journeyStarted, setJourneyStarted] = useState(false)
   const [showNameScreen, setShowNameScreen] = useState(false)
   const [showCharacterScreen, setShowCharacterScreen] = useState(false)
   const [selectedGender, setSelectedGender] = useState<Gender>('woman')
   const [playerName, setPlayerName] = useState('')
   const [notice, setNotice] = useState('')
+  const musicRef = useRef<HTMLAudioElement>(null)
   const language: Language = navigator.language.toLowerCase().startsWith('uk') ? 'uk' : 'en'
   const text = translations[language]
 
@@ -146,8 +151,40 @@ function App() {
     setNotice(message)
   }
 
+  function handleMusicError(error: unknown) {
+    if (error instanceof DOMException && error.name === 'NotAllowedError') {
+      return
+    }
+
+    showPrototypeMessage(text.musicPlaybackError)
+  }
+
+  function startBackgroundMusic(force = false) {
+    const audio = musicRef.current
+
+    if (!audio || (!musicEnabled && !force) || journeyStarted || !audio.paused) {
+      return
+    }
+
+    void audio.play().catch(handleMusicError)
+  }
+
+  function handleMusicToggle() {
+    const audio = musicRef.current
+
+    if (musicEnabled) {
+      audio?.pause()
+      setMusicEnabled(false)
+      return
+    }
+
+    setMusicEnabled(true)
+    startBackgroundMusic(true)
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    startBackgroundMusic()
     const formData = new FormData(event.currentTarget)
     const identity = String(formData.get('identity') ?? '').trim()
     const password = String(formData.get('password') ?? '')
@@ -163,6 +200,7 @@ function App() {
 
   function handleNameSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    startBackgroundMusic()
     const name = playerName.trim()
 
     if (!name) {
@@ -176,12 +214,19 @@ function App() {
   }
 
   function handleGenderSelect(gender: Gender) {
+    startBackgroundMusic()
     setSelectedGender(gender)
     setNotice(text.characterSelected.replace('{gender}', text[gender]))
   }
 
   function handleCharacterSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const audio = musicRef.current
+    audio?.pause()
+    if (audio) {
+      audio.currentTime = 0
+    }
+    setJourneyStarted(true)
     showPrototypeMessage(
       text.journeyStartedAs
         .replace('{name}', playerName)
@@ -191,6 +236,14 @@ function App() {
 
   return (
     <main className="page-shell">
+      <audio
+        ref={musicRef}
+        autoPlay={musicEnabled && !journeyStarted}
+        loop
+        onError={() => showPrototypeMessage(text.musicPlaybackError)}
+        preload="auto"
+        src={backgroundMusic}
+      />
       <section
         className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}`}
         aria-labelledby={showCharacterScreen ? 'character-screen-title' : showNameScreen ? 'name-screen-title' : 'brand-title'}
@@ -361,7 +414,7 @@ function App() {
                   className={`social-button social-button--music${musicEnabled ? '' : ' is-muted'}`}
                   aria-label={text.musicToggle}
                   aria-pressed={musicEnabled}
-                  onClick={() => setMusicEnabled((enabled) => !enabled)}
+                  onClick={handleMusicToggle}
                 >
                   <span className="music-clef" aria-hidden="true">𝄞</span>
                 </button>
