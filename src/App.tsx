@@ -5,6 +5,7 @@ import crestImage from '../img/logo_1.png'
 import './App.css'
 
 type Language = 'en' | 'uk'
+type Gender = 'woman' | 'man'
 
 const translations = {
   en: {
@@ -27,6 +28,16 @@ const translations = {
     namePlaceholder: 'Your name',
     nameRequired: 'Please enter your name to continue.',
     journeyStarted: 'Welcome, {name}. Your journey begins!',
+    characterHeading: 'Choose your character, {name}',
+    characterPrompt: 'Select a character to confirm your choice.',
+    woman: 'Woman',
+    man: 'Man',
+    standardWoman: 'Standard woman',
+    standardMan: 'Standard man',
+    defaultChoice: 'Default',
+    characterSelected: '{gender} selected.',
+    continueJourney: 'Continue',
+    journeyStartedAs: 'Welcome, {name}. Your {gender} character is ready!',
     coupleAlt: 'A medieval couple with a falcon',
     forgotNotConnected: 'Password recovery will be available when authentication is connected.',
     providerNotConnected: 'Social sign-in will be connected later.',
@@ -51,6 +62,16 @@ const translations = {
     namePlaceholder: 'Ваше ім’я',
     nameRequired: 'Введіть своє ім’я, щоб продовжити.',
     journeyStarted: 'Вітаємо, {name}! Твоя подорож починається.',
+    characterHeading: 'Обери персонажа, {name}',
+    characterPrompt: 'Обери персонажа, щоб підтвердити свій вибір.',
+    woman: 'Жінка',
+    man: 'Чоловік',
+    standardWoman: 'Звичайна жінка',
+    standardMan: 'Звичайний чоловік',
+    defaultChoice: 'За замовчуванням',
+    characterSelected: 'Обрано: {gender}.',
+    continueJourney: 'Продовжити',
+    journeyStartedAs: 'Вітаємо, {name}! Персонаж — {gender} — готовий до пригод.',
     coupleAlt: 'Середньовічна пара із соколом',
     forgotNotConnected: 'Відновлення пароля з’явиться після підключення авторизації.',
     providerNotConnected: 'Вхід через сторонні сервіси буде підключено пізніше.',
@@ -59,6 +80,43 @@ const translations = {
 
 function Crest() {
   return <img className="crest" src={crestImage} alt="Asteria coat of arms" />
+}
+
+function CharacterPortrait({ gender }: { gender: Gender }) {
+  const isWoman = gender === 'woman'
+
+  return (
+    <svg
+      className={`character-portrait__art character-portrait__art--${gender}`}
+      viewBox="0 0 200 220"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect width="200" height="220" fill="#ead9b9" />
+      <circle cx="100" cy="94" r="77" fill="#f5e9d0" />
+      <path
+        className="character-portrait__garment"
+        d="M27 220c5-48 27-69 57-77l16 16 16-16c30 8 52 29 57 77Z"
+      />
+      <path d="M84 135h32v29H84z" fill="#d79c75" />
+      {isWoman && (
+        <path
+          d="M63 91c-9-35 5-64 37-68 33-4 49 18 42 57l-4 75-20 27-4-48H83l-4 48-20-26Z"
+          fill="#704126"
+        />
+      )}
+      <path d="M63 91c0-27 14-45 37-45s37 18 37 45v34c0 27-16 45-37 45s-37-18-37-45Z" fill="#e5b18a" />
+      {!isWoman && (
+        <path d="M64 91c-2-29 12-48 36-49 25-1 39 18 36 49l-12-17-12 5-15-9-18 12Z" fill="#5a3825" />
+      )}
+      {isWoman && (
+        <path d="M62 88c2-29 17-44 39-44s36 16 38 43l-14-12-10 5-17-12-17 13Z" fill="#704126" />
+      )}
+      <path d="M80 105h7m26 0h7" fill="none" stroke="#573a2b" strokeLinecap="round" strokeWidth="3" />
+      <path d="M97 115l-3 10h8" fill="none" stroke="#b97859" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
+      <path d="M91 133c5 4 13 4 18 0" fill="none" stroke="#8e4f43" strokeLinecap="round" strokeWidth="2" />
+    </svg>
+  )
 }
 
 function EyeIcon({ hidden }: { hidden: boolean }) {
@@ -91,6 +149,9 @@ function App() {
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [musicEnabled, setMusicEnabled] = useState(true)
   const [showNameScreen, setShowNameScreen] = useState(false)
+  const [showCharacterScreen, setShowCharacterScreen] = useState(false)
+  const [selectedGender, setSelectedGender] = useState<Gender>('woman')
+  const [genderConfirmed, setGenderConfirmed] = useState(false)
   const [playerName, setPlayerName] = useState('')
   const [notice, setNotice] = useState('')
   const text = translations.en
@@ -124,14 +185,36 @@ function App() {
     }
 
     setPlayerName(name)
-    showPrototypeMessage(text.journeyStarted.replace('{name}', name))
+    setShowCharacterScreen(true)
+    setNotice('')
+  }
+
+  function handleGenderSelect(gender: Gender) {
+    setSelectedGender(gender)
+    setGenderConfirmed(true)
+    setNotice(text.characterSelected.replace('{gender}', text[gender]))
+  }
+
+  function handleCharacterSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    if (!genderConfirmed) {
+      showPrototypeMessage(text.characterPrompt)
+      return
+    }
+
+    showPrototypeMessage(
+      text.journeyStartedAs
+        .replace('{name}', playerName)
+        .replace('{gender}', text[selectedGender].toLowerCase()),
+    )
   }
 
   return (
     <main className="page-shell">
       <section
-        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}`}
-        aria-labelledby={showNameScreen ? 'name-screen-title' : 'brand-title'}
+        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}`}
+        aria-labelledby={showCharacterScreen ? 'character-screen-title' : showNameScreen ? 'name-screen-title' : 'brand-title'}
       >
         <img className="card-corner card-corner--top-left" src={cornerImage} alt="" aria-hidden="true" />
         <img className="card-corner card-corner--top-right" src={cornerImage} alt="" aria-hidden="true" />
@@ -153,7 +236,44 @@ function App() {
             </header>
           )}
 
-          {showNameScreen ? (
+          {showCharacterScreen ? (
+            <form className="character-form" onSubmit={handleCharacterSubmit}>
+              <h2 className="character-heading" id="character-screen-title">
+                {text.characterHeading.replace('{name}', playerName)}
+              </h2>
+              <div className="character-options" role="radiogroup" aria-labelledby="character-screen-title">
+                {(['woman', 'man'] as const).map((gender) => {
+                  const isSelected = selectedGender === gender
+                  const characterName = gender === 'woman' ? text.standardWoman : text.standardMan
+
+                  return (
+                    <button
+                      key={gender}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      className={`character-option${isSelected ? ' is-selected' : ''}`}
+                      onClick={() => handleGenderSelect(gender)}
+                    >
+                      {gender === 'woman' && (
+                        <span className="character-default">{text.defaultChoice}</span>
+                      )}
+                      <span className="character-portrait">
+                        <CharacterPortrait gender={gender} />
+                      </span>
+                      <span className="character-name">{characterName}</span>
+                    </button>
+                  )
+                })}
+              </div>
+              {!genderConfirmed && <p className="character-prompt">{text.characterPrompt}</p>}
+              <button type="submit" className="enter-button character-continue" disabled={!genderConfirmed}>
+                <span className="button-flourish" aria-hidden="true">✦</span>
+                <span>{text.continueJourney}</span>
+                <span className="button-flourish" aria-hidden="true">✦</span>
+              </button>
+            </form>
+          ) : showNameScreen ? (
             <>
               <div className="couple-illustration">
                 <img className="couple-art" src={coupleImage} alt={text.coupleAlt} />
@@ -272,7 +392,7 @@ function App() {
             </>
           )}
 
-          {(!showNameScreen || notice) && (
+          {(!showNameScreen || notice || showCharacterScreen) && (
             <p className="prototype-notice" role="status" aria-live="polite">
               {notice}
             </p>
