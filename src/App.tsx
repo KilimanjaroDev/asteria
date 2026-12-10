@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import cornerImage from '../img/corner.png'
 import coupleImage from '../img/couple_1.jpeg'
+import characterArtImage from '../img/couple_3.jpeg'
 import crestImage from '../img/logo_1.png'
 import './App.css'
 
@@ -10,8 +11,8 @@ type Gender = 'woman' | 'man'
 const translations = {
   en: {
     authorization: 'Authorization',
-    identity: 'Name or email',
-    identityPlaceholder: 'Your name or email',
+    identity: 'Login or email',
+    identityPlaceholder: 'Your login or email',
     password: 'Password',
     passwordPlaceholder: 'Your password',
     remember: 'Remember me',
@@ -27,14 +28,9 @@ const translations = {
     startJourney: 'Start your journey',
     namePlaceholder: 'Your name',
     nameRequired: 'Please enter your name to continue.',
-    journeyStarted: 'Welcome, {name}. Your journey begins!',
-    characterHeading: 'Choose your character, {name}',
-    characterPrompt: 'Select a character to confirm your choice.',
-    woman: 'Woman',
-    man: 'Man',
-    standardWoman: 'Standard woman',
-    standardMan: 'Standard man',
-    defaultChoice: 'Default',
+    characterHeading: 'Select your gender, {name}',
+    woman: 'Female',
+    man: 'Male',
     characterSelected: '{gender} selected.',
     continueJourney: 'Continue',
     journeyStartedAs: 'Welcome, {name}. Your {gender} character is ready!',
@@ -44,8 +40,8 @@ const translations = {
   },
   uk: {
     authorization: 'Авторизація',
-    identity: 'Ім’я або електронна пошта',
-    identityPlaceholder: 'Ваше ім’я або електронна пошта',
+    identity: 'Логін або імейл',
+    identityPlaceholder: 'Ваш логін або імейл',
     password: 'Пароль',
     passwordPlaceholder: 'Ваш пароль',
     remember: 'Запам’ятати мене',
@@ -61,17 +57,12 @@ const translations = {
     startJourney: 'Розпочати подорож',
     namePlaceholder: 'Ваше ім’я',
     nameRequired: 'Введіть своє ім’я, щоб продовжити.',
-    journeyStarted: 'Вітаємо, {name}! Твоя подорож починається.',
-    characterHeading: 'Обери персонажа, {name}',
-    characterPrompt: 'Обери персонажа, щоб підтвердити свій вибір.',
-    woman: 'Жінка',
-    man: 'Чоловік',
-    standardWoman: 'Звичайна жінка',
-    standardMan: 'Звичайний чоловік',
-    defaultChoice: 'За замовчуванням',
+    characterHeading: 'Виберіть свою стать, {name}',
+    woman: 'Жіноча',
+    man: 'Чоловіча',
     characterSelected: 'Обрано: {gender}.',
     continueJourney: 'Продовжити',
-    journeyStartedAs: 'Вітаємо, {name}! Персонаж — {gender} — готовий до пригод.',
+    journeyStartedAs: 'Вітаємо, {name}! Твій персонаж готовий до пригод.',
     coupleAlt: 'Середньовічна пара із соколом',
     forgotNotConnected: 'Відновлення пароля з’явиться після підключення авторизації.',
     providerNotConnected: 'Вхід через сторонні сервіси буде підключено пізніше.',
@@ -88,33 +79,28 @@ function CharacterPortrait({ gender }: { gender: Gender }) {
   return (
     <svg
       className={`character-portrait__art character-portrait__art--${gender}`}
-      viewBox="0 0 200 220"
+      viewBox="0 0 160 160"
       aria-hidden="true"
       focusable="false"
     >
-      <rect width="200" height="220" fill="#ead9b9" />
-      <circle cx="100" cy="94" r="77" fill="#f5e9d0" />
+      <circle cx="80" cy="80" r="77" fill="#f3e5c9" />
       <path
         className="character-portrait__garment"
-        d="M27 220c5-48 27-69 57-77l16 16 16-16c30 8 52 29 57 77Z"
+        d="M14 160c4-37 25-54 50-59h32c25 5 46 22 50 59Z"
       />
-      <path d="M84 135h32v29H84z" fill="#d79c75" />
       {isWoman && (
-        <path
-          d="M63 91c-9-35 5-64 37-68 33-4 49 18 42 57l-4 75-20 27-4-48H83l-4 48-20-26Z"
-          fill="#704126"
-        />
+        <path d="M38 81c-6-38 10-62 42-62s48 24 42 62l-8 43-16-8H56l-16 8Z" fill="#704126" />
       )}
-      <path d="M63 91c0-27 14-45 37-45s37 18 37 45v34c0 27-16 45-37 45s-37-18-37-45Z" fill="#e5b18a" />
+      <path d="M49 61c0-25 13-39 31-39s31 14 31 39v29c0 25-13 41-31 41S49 115 49 90Z" fill="#e5b18a" />
       {!isWoman && (
-        <path d="M64 91c-2-29 12-48 36-49 25-1 39 18 36 49l-12-17-12 5-15-9-18 12Z" fill="#5a3825" />
+        <path d="M48 62c-1-26 13-42 32-42s33 16 32 42l-12-10-15 2-15-6-12 12Z" fill="#5a3825" />
       )}
       {isWoman && (
-        <path d="M62 88c2-29 17-44 39-44s36 16 38 43l-14-12-10 5-17-12-17 13Z" fill="#704126" />
+        <path d="M47 61c3-25 15-38 33-38s30 13 33 38l-12-10-10 3-12-9-17 11Z" fill="#704126" />
       )}
-      <path d="M80 105h7m26 0h7" fill="none" stroke="#573a2b" strokeLinecap="round" strokeWidth="3" />
-      <path d="M97 115l-3 10h8" fill="none" stroke="#b97859" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
-      <path d="M91 133c5 4 13 4 18 0" fill="none" stroke="#8e4f43" strokeLinecap="round" strokeWidth="2" />
+      <path d="M62 78h6m24 0h6" fill="none" stroke="#573a2b" strokeLinecap="round" strokeWidth="3" />
+      <path d="m80 85-3 10h6" fill="none" stroke="#b97859" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
+      <path d="M72 105c5 4 11 4 16 0" fill="none" stroke="#8e4f43" strokeLinecap="round" strokeWidth="2" />
     </svg>
   )
 }
@@ -151,10 +137,10 @@ function App() {
   const [showNameScreen, setShowNameScreen] = useState(false)
   const [showCharacterScreen, setShowCharacterScreen] = useState(false)
   const [selectedGender, setSelectedGender] = useState<Gender>('woman')
-  const [genderConfirmed, setGenderConfirmed] = useState(false)
   const [playerName, setPlayerName] = useState('')
   const [notice, setNotice] = useState('')
-  const text = translations.en
+  const language: Language = navigator.language.toLowerCase().startsWith('uk') ? 'uk' : 'en'
+  const text = translations[language]
 
   function showPrototypeMessage(message: string) {
     setNotice(message)
@@ -191,18 +177,11 @@ function App() {
 
   function handleGenderSelect(gender: Gender) {
     setSelectedGender(gender)
-    setGenderConfirmed(true)
     setNotice(text.characterSelected.replace('{gender}', text[gender]))
   }
 
   function handleCharacterSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-
-    if (!genderConfirmed) {
-      showPrototypeMessage(text.characterPrompt)
-      return
-    }
-
     showPrototypeMessage(
       text.journeyStartedAs
         .replace('{name}', playerName)
@@ -241,33 +220,31 @@ function App() {
               <h2 className="character-heading" id="character-screen-title">
                 {text.characterHeading.replace('{name}', playerName)}
               </h2>
-              <div className="character-options" role="radiogroup" aria-labelledby="character-screen-title">
-                {(['woman', 'man'] as const).map((gender) => {
-                  const isSelected = selectedGender === gender
-                  const characterName = gender === 'woman' ? text.standardWoman : text.standardMan
+              <div className="character-stage">
+                <img className="character-stage__art" src={characterArtImage} alt="" aria-hidden="true" />
+                <div className="character-options" role="radiogroup" aria-labelledby="character-screen-title">
+                  {(['man', 'woman'] as const).map((gender) => {
+                    const isSelected = selectedGender === gender
 
-                  return (
-                    <button
-                      key={gender}
-                      type="button"
-                      role="radio"
-                      aria-checked={isSelected}
-                      className={`character-option${isSelected ? ' is-selected' : ''}`}
-                      onClick={() => handleGenderSelect(gender)}
-                    >
-                      {gender === 'woman' && (
-                        <span className="character-default">{text.defaultChoice}</span>
-                      )}
-                      <span className="character-portrait">
-                        <CharacterPortrait gender={gender} />
-                      </span>
-                      <span className="character-name">{characterName}</span>
-                    </button>
-                  )
-                })}
+                    return (
+                      <button
+                        key={gender}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        className={`character-option character-option--${gender}${isSelected ? ' is-selected' : ''}`}
+                        onClick={() => handleGenderSelect(gender)}
+                      >
+                        <span className="character-portrait">
+                          <CharacterPortrait gender={gender} />
+                        </span>
+                        <span className="character-name">{text[gender]}</span>
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
-              {!genderConfirmed && <p className="character-prompt">{text.characterPrompt}</p>}
-              <button type="submit" className="enter-button character-continue" disabled={!genderConfirmed}>
+              <button type="submit" className="enter-button character-continue">
                 <span className="button-flourish" aria-hidden="true">✦</span>
                 <span>{text.continueJourney}</span>
                 <span className="button-flourish" aria-hidden="true">✦</span>
