@@ -2,7 +2,6 @@ import { useRef, useState, type FormEvent } from 'react'
 import cornerImage from '../img/corner.png'
 import coupleImage from '../img/couple_1.jpeg'
 import characterArtImage from '../img/couple_3.jpeg'
-import crestImage from '../img/logo_1.png'
 import backgroundMusic from '../sounds/main_1.mp3'
 import './App.css'
 
@@ -11,24 +10,32 @@ type Gender = 'woman' | 'man'
 
 const translations = {
   en: {
-    authorization: 'Authorization',
-    identity: 'Login or email',
-    identityPlaceholder: 'Your login or email',
+    authorization: 'Sign in',
+    createAccount: 'Create account',
+    identity: 'Email or phone',
+    identityPlaceholder: 'name@example.com or +380...',
     password: 'Password',
-    passwordPlaceholder: 'Your password',
+    passwordPlaceholder: '••••••••',
+    confirmPassword: 'Confirm password',
+    passwordRequirements: 'Prototype rule: at least 8 characters, with an uppercase letter, a lowercase letter, and a number.',
+    passwordMismatch: 'Passwords do not match.',
+    registrationNotConnected: 'Account creation will be available when authentication is connected.',
     remember: 'Remember me',
     forgot: 'Forgot your password?',
-    enter: 'Enter',
+    enter: 'Sign in',
+    accountPrompt: "Don't have an account?",
+    signInPrompt: 'Already registered?',
+    register: 'Sign up',
     showPassword: 'Show password',
     hidePassword: 'Hide password',
     googleSignIn: 'Continue with Google',
     appleSignIn: 'Continue with Apple',
     musicToggle: 'Toggle background music',
     musicPlaybackError: 'Background music could not be played.',
-    invalidCredentials: 'Incorrect local test credentials. Please try again.',
+    invalidCredentials: 'Authentication is not connected yet. For the local demo, use admin / 0000.',
     enterYourName: 'Enter your name',
     startJourney: 'Start your journey',
-    namePlaceholder: 'Your name',
+    namePlaceholder: 'e.g. Alex',
     nameRequired: 'Please enter your name to continue.',
     characterHeading: 'Select your gender, {name}',
     woman: 'Female',
@@ -41,24 +48,32 @@ const translations = {
     providerNotConnected: 'Social sign-in will be connected later.',
   },
   uk: {
-    authorization: 'Авторизація',
-    identity: 'Логін або імейл',
-    identityPlaceholder: 'Ваш логін або імейл',
+    authorization: 'Вхід',
+    createAccount: 'Створення акаунта',
+    identity: 'Електронна пошта або телефон',
+    identityPlaceholder: 'name@example.com або +380...',
     password: 'Пароль',
-    passwordPlaceholder: 'Ваш пароль',
+    passwordPlaceholder: '••••••••',
+    confirmPassword: 'Підтвердіть пароль',
+    passwordRequirements: 'Правило прототипу: від 8 символів, з великою та малою латинськими літерами й цифрою.',
+    passwordMismatch: 'Паролі не збігаються.',
+    registrationNotConnected: 'Створення акаунта стане доступним після підключення авторизації.',
     remember: 'Запам’ятати мене',
     forgot: 'Забули пароль?',
     enter: 'Увійти',
+    accountPrompt: 'Ще не зареєстровані?',
+    signInPrompt: 'Вже зареєстровані?',
+    register: 'Зареєструватися',
     showPassword: 'Показати пароль',
     hidePassword: 'Сховати пароль',
     googleSignIn: 'Продовжити через Google',
     appleSignIn: 'Продовжити через Apple',
     musicToggle: 'Перемкнути фонову музику',
     musicPlaybackError: 'Не вдалося відтворити фонову музику.',
-    invalidCredentials: 'Невірні тестові облікові дані. Спробуйте ще раз.',
+    invalidCredentials: 'Авторизацію ще не підключено. Для локального демо: admin / 0000.',
     enterYourName: 'Введіть своє ім’я',
     startJourney: 'Розпочати подорож',
-    namePlaceholder: 'Ваше ім’я',
+    namePlaceholder: 'Наприклад, Олена',
     nameRequired: 'Введіть своє ім’я, щоб продовжити.',
     characterHeading: 'Виберіть свою стать, {name}',
     woman: 'Жіноча',
@@ -67,13 +82,13 @@ const translations = {
     continueJourney: 'Продовжити',
     journeyStartedAs: 'Вітаємо, {name}! Твій персонаж готовий до пригод.',
     coupleAlt: 'Середньовічна пара із соколом',
-    forgotNotConnected: 'Відновлення пароля з’явиться після підключення авторизації.',
+    forgotNotConnected: 'Відновлення пароля стане доступним після підключення авторизації.',
     providerNotConnected: 'Вхід через сторонні сервіси буде підключено пізніше.',
   },
 } satisfies Record<Language, Record<string, string>>
 
 function Crest() {
-  return <img className="crest" src={crestImage} alt="Asteria coat of arms" />
+  return <div className="crest" role="img" aria-label="Asteria coat of arms" />
 }
 
 function CharacterPortrait({ gender }: { gender: Gender }) {
@@ -82,11 +97,11 @@ function CharacterPortrait({ gender }: { gender: Gender }) {
   return (
     <svg
       className={`character-portrait__art character-portrait__art--${gender}`}
-      viewBox="0 0 160 160"
+      viewBox="20 0 120 160"
       aria-hidden="true"
       focusable="false"
     >
-      <circle cx="80" cy="80" r="77" fill="#f3e5c9" />
+      <rect width="160" height="160" fill="#f3e5c9" />
       <path
         className="character-portrait__garment"
         d="M14 160c4-37 25-54 50-59h32c25 5 46 22 50 59Z"
@@ -138,6 +153,7 @@ function App() {
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [musicEnabled, setMusicEnabled] = useState(true)
   const [journeyStarted, setJourneyStarted] = useState(false)
+  const [isRegistering, setIsRegistering] = useState(false)
   const [showNameScreen, setShowNameScreen] = useState(false)
   const [showCharacterScreen, setShowCharacterScreen] = useState(false)
   const [selectedGender, setSelectedGender] = useState<Gender>('woman')
@@ -196,6 +212,20 @@ function App() {
     }
 
     showPrototypeMessage(text.invalidCredentials)
+  }
+
+  function handleRegisterSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const formData = new FormData(event.currentTarget)
+    const password = String(formData.get('password') ?? '')
+    const confirmPassword = String(formData.get('confirmPassword') ?? '')
+
+    if (password !== confirmPassword) {
+      showPrototypeMessage(text.passwordMismatch)
+      return
+    }
+
+    showPrototypeMessage(text.registrationNotConnected)
   }
 
   function handleNameSubmit(event: FormEvent<HTMLFormElement>) {
@@ -263,7 +293,7 @@ function App() {
               </div>
               <div className="brand-wordmark">
                 <h1 id="brand-title">Asteria</h1>
-                <p className="page-title">{text.authorization}</p>
+                <p className="page-title">{isRegistering ? text.createAccount : text.authorization}</p>
               </div>
             </header>
           )}
@@ -331,7 +361,11 @@ function App() {
             </>
           ) : (
             <>
-              <form className="auth-form" onSubmit={handleSubmit}>
+              <form
+                key={isRegistering ? 'register' : 'sign-in'}
+                className={`auth-form${isRegistering ? ' auth-form--register' : ''}`}
+                onSubmit={isRegistering ? handleRegisterSubmit : handleSubmit}
+              >
                 <div className="form-field">
                   <label htmlFor="identity">{text.identity}</label>
                   <input
@@ -340,6 +374,7 @@ function App() {
                     name="identity"
                     placeholder={text.identityPlaceholder}
                     required
+                    type="text"
                   />
                 </div>
 
@@ -347,11 +382,15 @@ function App() {
                   <label htmlFor="password">{text.password}</label>
                   <div className="password-input">
                     <input
-                      autoComplete="current-password"
+                      autoComplete={isRegistering ? 'new-password' : 'current-password'}
+                      aria-describedby={isRegistering ? 'password-requirements' : undefined}
                       id="password"
+                      minLength={isRegistering ? 8 : undefined}
                       name="password"
                       placeholder={text.passwordPlaceholder}
+                      pattern={isRegistering ? '(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{8,}' : undefined}
                       required
+                      title={isRegistering ? text.passwordRequirements : undefined}
                       type={passwordVisible ? 'text' : 'password'}
                     />
                     <button
@@ -363,52 +402,86 @@ function App() {
                       <EyeIcon hidden={!passwordVisible} />
                     </button>
                   </div>
+                  {isRegistering && (
+                    <p className="field-hint" id="password-requirements">
+                      {text.passwordRequirements}
+                    </p>
+                  )}
                 </div>
 
-                <div className="form-options">
-                  <label className="remember-option">
-                    <input type="checkbox" name="remember" />
-                    <span>{text.remember}</span>
-                  </label>
-                  <button
-                    type="button"
-                    className="text-link"
-                    onClick={() => showPrototypeMessage(text.forgotNotConnected)}
-                  >
-                    {text.forgot}
-                  </button>
-                </div>
+                {isRegistering ? (
+                  <div className="form-field">
+                    <label htmlFor="confirm-password">{text.confirmPassword}</label>
+                    <div className="password-input">
+                      <input
+                        autoComplete="new-password"
+                        id="confirm-password"
+                        name="confirmPassword"
+                        placeholder={text.passwordPlaceholder}
+                        required
+                        type={passwordVisible ? 'text' : 'password'}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="form-options">
+                    <label className="remember-option">
+                      <input type="checkbox" name="remember" />
+                      <span>{text.remember}</span>
+                    </label>
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => showPrototypeMessage(text.forgotNotConnected)}
+                    >
+                      {text.forgot}
+                    </button>
+                  </div>
+                )}
 
                 <button type="submit" className="enter-button">
                   <span className="button-flourish" aria-hidden="true">✦</span>
-                  <span>{text.enter}</span>
+                  <span>{isRegistering ? text.register : text.enter}</span>
                   <span className="button-flourish" aria-hidden="true">✦</span>
                 </button>
               </form>
+
+              <p className="account-switch">
+                <span>{isRegistering ? text.signInPrompt : text.accountPrompt}</span>
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => {
+                    setIsRegistering((registering) => !registering)
+                    setNotice('')
+                    setPasswordVisible(false)
+                  }}
+                >
+                  {isRegistering ? text.enter : text.register}
+                </button>
+              </p>
 
               <div className="divider" aria-hidden="true">
                 <span className="divider-emblem" />
               </div>
 
               <div className="social-actions">
-                <div className="social-sign-in">
-                  <button
-                    type="button"
-                    className="social-button social-button--google"
-                    aria-label={text.googleSignIn}
-                    onClick={() => showPrototypeMessage(text.providerNotConnected)}
-                  >
-                    <span aria-hidden="true">G</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="social-button social-button--apple"
-                    aria-label={text.appleSignIn}
-                    onClick={() => showPrototypeMessage(text.providerNotConnected)}
-                  >
-                    <AppleIcon />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className="social-button social-button--google"
+                  aria-label={text.googleSignIn}
+                  onClick={() => showPrototypeMessage(text.providerNotConnected)}
+                >
+                  <span aria-hidden="true">G</span>
+                </button>
+                <button
+                  type="button"
+                  className="social-button social-button--apple"
+                  aria-label={text.appleSignIn}
+                  onClick={() => showPrototypeMessage(text.providerNotConnected)}
+                >
+                  <AppleIcon />
+                </button>
                 <button
                   type="button"
                   className={`social-button social-button--music${musicEnabled ? '' : ' is-muted'}`}

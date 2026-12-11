@@ -26,7 +26,7 @@
   min-height: max(calc(100svh - 56px), 800px);
   padding: 52px 56px 30px;
   overflow: hidden;
-  border: 1px solid #a87d45;
+  border: 1px solid #896544;
   background:
     repeating-linear-gradient(35deg, rgba(102, 69, 37, 0.018) 0 1px, transparent 1px 5px),
     radial-gradient(ellipse at 50% 0%, rgba(255, 255, 238, 0.6), transparent 52%),
@@ -41,7 +41,7 @@
   position: absolute;
   z-index: -1;
   inset: 9px;
-  border: 1px solid rgba(126, 78, 40, 0.58);
+  border: 1px solid rgba(111, 73, 43, 0.48);
   content: '';
   pointer-events: none;
 }
@@ -52,6 +52,8 @@
   width: clamp(72px, 22%, 112px);
   aspect-ratio: 1;
   object-fit: contain;
+  filter: sepia(0.42) saturate(0.78);
+  opacity: 0.88;
   pointer-events: none;
 }
 
@@ -109,6 +111,8 @@
 }
 
 .brand {
+  --brand-wordmark-color: #594435;
+
   text-align: center;
   animation: gentle-breathing 6s ease-in-out infinite;
   transform-origin: center 50%;
@@ -132,7 +136,7 @@
 .brand-ornament > span {
   width: 48px;
   height: 1px;
-  background: linear-gradient(90deg, transparent, #9d774c);
+  background: linear-gradient(90deg, transparent, #90714f);
 }
 
 .brand-ornament > span:last-child {
@@ -143,12 +147,14 @@
   display: block;
   width: 165.6px;
   height: 165.6px;
-  object-fit: contain;
+  background-color: var(--brand-wordmark-color);
+  -webkit-mask: url('../img/logo_1.png') center / contain no-repeat;
+  mask: url('../img/logo_1.png') center / contain no-repeat;
 }
 
 .brand h1 {
   margin: 0;
-  color: #2b1d17;
+  color: var(--brand-wordmark-color);
   font-family: 'Chomsky', Georgia, serif;
   font-size: clamp(65px, 15vw, 82.5px);
   font-weight: 400;
@@ -292,12 +298,12 @@
 .character-portrait {
   display: grid;
   width: min(100%, 112px);
-  aspect-ratio: 1;
+  aspect-ratio: 3 / 4;
   place-items: center;
   margin-inline: auto;
   overflow: hidden;
   border: 2px solid #a87d45;
-  border-radius: 50%;
+  border-radius: 0;
   background: #f3e5c9;
 }
 
@@ -504,12 +510,12 @@
   justify-content: center;
   gap: 13px;
   margin-top: 2px;
-  border: 3px double #c9a46b;
+  border: 1px solid #946d49;
   border-radius: 4px;
   background: linear-gradient(180deg, #913e30, #70291f);
   box-shadow:
-    inset 0 0 0 1px rgba(255, 222, 164, 0.32),
-    0 3px 5px rgba(58, 31, 21, 0.22);
+    inset 0 0 0 1px rgba(255, 222, 164, 0.2),
+    0 2px 4px rgba(58, 31, 21, 0.18);
   color: #f4dfad;
   cursor: pointer;
   font-family: Georgia, 'Times New Roman', serif;
@@ -537,6 +543,13 @@
 .button-flourish {
   color: #e9c987;
   font-size: 13px;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.enter-button:hover .button-flourish,
+.enter-button:focus-visible .button-flourish {
+  opacity: 1;
 }
 
 .divider {
@@ -567,20 +580,14 @@
   width: 34px;
   height: 34px;
   flex: none;
-  background-color: #2b1d17;
+  background-color: #654f3a;
   -webkit-mask: url('../img/keys.png') center / contain no-repeat;
   mask: url('../img/keys.png') center / contain no-repeat;
 }
 
 .social-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 30px;
-}
-
-.social-sign-in {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, 49px);
   justify-content: center;
   gap: 15px;
 }
@@ -590,11 +597,11 @@
   width: 49px;
   height: 49px;
   place-items: center;
-  border: 2px solid #a47e50;
+  border: 1px solid #896544;
   border-radius: 50%;
   box-shadow:
-    inset 0 0 0 2px rgba(242, 217, 168, 0.4),
-    0 2px 4px rgba(57, 34, 21, 0.2);
+    inset 0 0 0 1px rgba(242, 217, 168, 0.36),
+    0 2px 4px rgba(57, 34, 21, 0.16);
   color: #f5e1b5;
   cursor: pointer;
   transition: transform 140ms ease, filter 140ms ease;
@@ -626,13 +633,50 @@
 }
 
 .social-button--music {
-  background: linear-gradient(180deg, #aa602b, #79401f);
+  position: relative;
+  border-color: rgba(111, 73, 43, 0.2);
+  background: rgba(111, 73, 43, 0.06);
+  box-shadow: none;
+  color: #765d45;
 }
 
 .social-button--music.is-muted {
-  border-color: #a29a8d;
-  background: linear-gradient(180deg, #8c8780, #615d57);
-  color: #e4ddd2;
+  border-color: rgba(111, 73, 43, 0.2);
+  background: rgba(111, 73, 43, 0.06);
+}
+
+.social-button--music.is-muted::after {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  width: 34px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  content: '';
+  pointer-events: none;
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.account-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 6px;
+  margin: 16px 0 0;
+  color: #594435;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.field-hint {
+  margin: 0;
+  color: #765d45;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .music-clef {
