@@ -570,13 +570,6 @@
 .button-flourish {
   color: #e9c987;
   font-size: 13px;
-  opacity: 0;
-  transition: opacity 140ms ease;
-}
-
-.enter-button:hover .button-flourish,
-.enter-button:focus-visible .button-flourish {
-  opacity: 1;
 }
 
 .divider {
