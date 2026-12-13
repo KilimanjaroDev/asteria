@@ -1,9 +1,23 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import cornerImage from '../img/corner.png'
 import coupleImage from '../img/couple_1.jpeg'
 import characterArtImage from '../img/couple_3.jpeg'
 import backgroundMusic from '../sounds/main_1.mp3'
 import { CharacterPortrait3D } from './CharacterPortrait3D'
+import {
+  BODY_SLIDERS,
+  DEFAULT_BODY_SLIDERS,
+  DEFAULT_SKIN_TONE,
+  EYE_COLORS,
+  HAIR_COLORS,
+  SKIN_TONES,
+  bodyAppearance,
+  type BodySliderId,
+  type BodySliderValues,
+  type EyeColorId,
+  type Gender,
+  type HairColorId,
+} from './bodyShape'
 import './App.css'
 
 const CHARACTER_MODEL_URLS: Record<Gender, string> = {
@@ -12,7 +26,6 @@ const CHARACTER_MODEL_URLS: Record<Gender, string> = {
 }
 
 type Language = 'en' | 'uk'
-type Gender = 'woman' | 'man'
 
 const translations = {
   en: {
@@ -49,6 +62,38 @@ const translations = {
     characterSelected: '{gender} selected.',
     continueJourney: 'Continue',
     journeyStartedAs: 'Welcome, {name}. Your {gender} character is ready!',
+    lookHeading: 'Your appearance',
+    bodyHeading: 'Shape your body',
+    turnHint: 'Swipe to turn',
+    skinTone: 'Skin tone',
+    skinToneOption: 'Skin tone {number}',
+    hairColor: 'Hair colour',
+    blonde: 'Blonde',
+    platinum: 'Platinum blonde',
+    lightBrown: 'Light brown',
+    chestnut: 'Chestnut',
+    darkBrown: 'Dark brown',
+    black: 'Black',
+    red: 'Red',
+    auburn: 'Auburn',
+    eyeColor: 'Eye colour',
+    blueEyes: 'Blue',
+    greyEyes: 'Grey',
+    greenEyes: 'Green',
+    hazelEyes: 'Hazel',
+    amberEyes: 'Amber',
+    brownEyes: 'Brown',
+    darkBrownEyes: 'Dark brown',
+    bodyBuild: 'Build',
+    height: 'Height',
+    weight: 'Weight',
+    muscle: 'Muscle',
+    shoulders: 'Shoulders',
+    waist: 'Waist',
+    hips: 'Hips',
+    breast: 'Bust',
+    resetBody: 'Reset',
+    back: 'Back',
     coupleAlt: 'A medieval couple with a falcon',
     forgotNotConnected: 'Password recovery will be available when authentication is connected.',
     providerNotConnected: 'Social sign-in will be connected later.',
@@ -87,6 +132,38 @@ const translations = {
     characterSelected: 'Обрано: {gender}.',
     continueJourney: 'Продовжити',
     journeyStartedAs: 'Вітаємо, {name}! Твій персонаж готовий до пригод.',
+    lookHeading: 'Твоя зовнішність',
+    bodyHeading: 'Твоя статура',
+    turnHint: 'Проведи пальцем, щоб повернути',
+    skinTone: 'Колір шкіри',
+    skinToneOption: 'Відтінок {number}',
+    hairColor: 'Колір волосся',
+    blonde: 'Блонд',
+    platinum: 'Платиновий блонд',
+    lightBrown: 'Русявий',
+    chestnut: 'Каштановий',
+    darkBrown: 'Темно-каштановий',
+    black: 'Чорний',
+    red: 'Рудий',
+    auburn: 'Мідно-каштановий',
+    eyeColor: 'Колір очей',
+    blueEyes: 'Блакитні',
+    greyEyes: 'Сірі',
+    greenEyes: 'Зелені',
+    hazelEyes: 'Горіхові',
+    amberEyes: 'Бурштинові',
+    brownEyes: 'Карі',
+    darkBrownEyes: 'Темно-карі',
+    bodyBuild: 'Статура',
+    height: 'Зріст',
+    weight: 'Вага',
+    muscle: 'М’язи',
+    shoulders: 'Плечі',
+    waist: 'Талія',
+    hips: 'Стегна',
+    breast: 'Груди',
+    resetBody: 'Скинути',
+    back: 'Назад',
     coupleAlt: 'Середньовічна пара із соколом',
     forgotNotConnected: 'Відновлення пароля стане доступним після підключення авторизації.',
     providerNotConnected: 'Вхід через сторонні сервіси буде підключено пізніше.',
@@ -162,7 +239,20 @@ function App() {
   const [isRegistering, setIsRegistering] = useState(false)
   const [showNameScreen, setShowNameScreen] = useState(false)
   const [showCharacterScreen, setShowCharacterScreen] = useState(false)
-  const [selectedGender, setSelectedGender] = useState<Gender>('woman')
+  // Character creation: gender screen, then the appearance screen (skin tone,
+  // hair colour, eye colour, one after another), then the body screen.
+  const [selectedGender, setSelectedGender] = useState<Gender | null>(null)
+  const [skinTone, setSkinTone] = useState<string | null>(null)
+  const [hairColorId, setHairColorId] = useState<HairColorId | null>(null)
+  const [eyeColorId, setEyeColorId] = useState<EyeColorId | null>(null)
+  const [showLookScreen, setShowLookScreen] = useState(false)
+  const [showBodyScreen, setShowBodyScreen] = useState(false)
+  const [bodySliders, setBodySliders] = useState<BodySliderValues>(DEFAULT_BODY_SLIDERS)
+  const appearance = useMemo(
+    () => bodyAppearance(skinTone ?? DEFAULT_SKIN_TONE, hairColorId ?? 'blonde', eyeColorId ?? 'blueEyes', bodySliders),
+    [skinTone, hairColorId, eyeColorId, bodySliders],
+  )
+  const appearanceChosen = skinTone !== null && hairColorId !== null && eyeColorId !== null
   const [playerName, setPlayerName] = useState('')
   const [notice, setNotice] = useState('')
   const musicRef = useRef<HTMLAudioElement>(null)
@@ -257,6 +347,28 @@ function App() {
 
   function handleCharacterSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!selectedGender) return
+    setShowLookScreen(true)
+    setNotice('')
+  }
+
+  function handleLookSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!appearanceChosen) return
+    setShowBodyScreen(true)
+    setNotice('')
+  }
+
+  function handleBodySliderChange(id: BodySliderId, value: number) {
+    setBodySliders((values) => ({ ...values, [id]: value }))
+  }
+
+  function handleBodyReset() {
+    setBodySliders(DEFAULT_BODY_SLIDERS)
+  }
+
+  function handleBodySubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
     const audio = musicRef.current
     audio?.pause()
     if (audio) {
@@ -266,7 +378,7 @@ function App() {
     showPrototypeMessage(
       text.journeyStartedAs
         .replace('{name}', playerName)
-        .replace('{gender}', text[selectedGender].toLowerCase()),
+        .replace('{gender}', selectedGender ? text[selectedGender].toLowerCase() : ''),
     )
   }
 
@@ -281,8 +393,8 @@ function App() {
         src={backgroundMusic}
       />
       <section
-        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}`}
-        aria-labelledby={showCharacterScreen ? 'character-screen-title' : showNameScreen ? 'name-screen-title' : 'brand-title'}
+        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showBodyScreen ? ' auth-card--body' : ''}`}
+        aria-labelledby={showBodyScreen ? 'body-screen-title' : showLookScreen ? 'look-screen-title' : showCharacterScreen ? 'character-screen-title' : showNameScreen ? 'name-screen-title' : 'brand-title'}
       >
         <img className="card-corner card-corner--top-left" src={cornerImage} alt="" aria-hidden="true" />
         <img className="card-corner card-corner--top-right" src={cornerImage} alt="" aria-hidden="true" />
@@ -304,7 +416,141 @@ function App() {
             </header>
           )}
 
-          {showCharacterScreen ? (
+          {showBodyScreen && selectedGender ? (
+            <form className="body-form" onSubmit={handleBodySubmit}>
+              <h2 className="character-heading" id="body-screen-title">
+                {text.bodyHeading}
+              </h2>
+              <div className="body-stage">
+                <CharacterPortrait3D
+                  modelUrl={CHARACTER_MODEL_URLS[selectedGender]}
+                  fallback={<CharacterPortrait gender={selectedGender} />}
+                  framing="fullBody"
+                  appearance={appearance}
+                />
+                <p className="body-stage__hint" aria-hidden="true">{text.turnHint}</p>
+              </div>
+
+              <fieldset className="body-group">
+                <legend className="body-group__title">{text.bodyBuild}</legend>
+                <div className="body-sliders">
+                  {BODY_SLIDERS.filter((slider) => slider.genders.includes(selectedGender)).map((slider) => (
+                    <label key={slider.id} className="body-slider">
+                      <span className="body-slider__label">{text[slider.id]}</span>
+                      <input
+                        type="range"
+                        min={-1}
+                        max={1}
+                        step={0.05}
+                        value={bodySliders[slider.id]}
+                        onChange={(event) => handleBodySliderChange(slider.id, Number(event.target.value))}
+                      />
+                    </label>
+                  ))}
+                </div>
+                <button type="button" className="text-link body-reset" onClick={handleBodyReset}>
+                  {text.resetBody}
+                </button>
+              </fieldset>
+
+              <button type="submit" className="enter-button character-continue">
+                <span className="button-flourish" aria-hidden="true">✦</span>
+                <span>{text.continueJourney}</span>
+                <span className="button-flourish" aria-hidden="true">✦</span>
+              </button>
+              <button type="button" className="text-link screen-back" onClick={() => setShowBodyScreen(false)}>
+                {text.back}
+              </button>
+            </form>
+          ) : showLookScreen && selectedGender ? (
+            <form className="character-form" onSubmit={handleLookSubmit}>
+              <h2 className="character-heading" id="look-screen-title">
+                {text.lookHeading}
+              </h2>
+              <div className="character-stage">
+                <img className="character-stage__art" src={characterArtImage} alt="" aria-hidden="true" />
+                <div className="look-portrait">
+                  <span className="character-portrait">
+                    <CharacterPortrait3D
+                      modelUrl={CHARACTER_MODEL_URLS[selectedGender]}
+                      fallback={<CharacterPortrait gender={selectedGender} />}
+                      appearance={appearance}
+                    />
+                  </span>
+                  <span className="character-name">{text[selectedGender]}</span>
+                </div>
+              </div>
+
+              {(
+                <fieldset className="body-group look-step">
+                  <legend className="body-group__title">{text.skinTone}</legend>
+                  <div className="color-swatches">
+                    {SKIN_TONES.map((tone, index) => (
+                      <label key={tone} className="color-swatch" style={{ backgroundColor: tone }}>
+                        <input
+                          type="radio"
+                          name="skinTone"
+                          value={tone}
+                          checked={skinTone === tone}
+                          onChange={() => setSkinTone(tone)}
+                          aria-label={text.skinToneOption.replace('{number}', String(index + 1))}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+
+              {skinTone && (
+                <fieldset className="body-group look-step">
+                  <legend className="body-group__title">{text.hairColor}</legend>
+                  <div className="color-swatches">
+                    {HAIR_COLORS.map((hair) => (
+                      <label key={hair.id} className="color-swatch" style={{ backgroundColor: hair.swatch }}>
+                        <input
+                          type="radio"
+                          name="hairColor"
+                          value={hair.id}
+                          checked={hairColorId === hair.id}
+                          onChange={() => setHairColorId(hair.id)}
+                          aria-label={text[hair.id]}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+
+              {skinTone && hairColorId && (
+                <fieldset className="body-group look-step">
+                  <legend className="body-group__title">{text.eyeColor}</legend>
+                  <div className="color-swatches">
+                    {EYE_COLORS.map((eyes) => (
+                      <label key={eyes.id} className="color-swatch" style={{ backgroundColor: eyes.swatch }}>
+                        <input
+                          type="radio"
+                          name="eyeColor"
+                          value={eyes.id}
+                          checked={eyeColorId === eyes.id}
+                          onChange={() => setEyeColorId(eyes.id)}
+                          aria-label={text[eyes.id]}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+
+              <button type="submit" className="enter-button character-continue" disabled={!appearanceChosen}>
+                <span className="button-flourish" aria-hidden="true">✦</span>
+                <span>{text.continueJourney}</span>
+                <span className="button-flourish" aria-hidden="true">✦</span>
+              </button>
+              <button type="button" className="text-link screen-back" onClick={() => setShowLookScreen(false)}>
+                {text.back}
+              </button>
+            </form>
+          ) : showCharacterScreen ? (
             <form className="character-form" onSubmit={handleCharacterSubmit}>
               <h2 className="character-heading" id="character-screen-title">
                 {text.characterHeading.replace('{name}', playerName)}
@@ -337,7 +583,8 @@ function App() {
                   })}
                 </div>
               </div>
-              <button type="submit" className="enter-button character-continue">
+
+              <button type="submit" className="enter-button character-continue" disabled={!selectedGender}>
                 <span className="button-flourish" aria-hidden="true">✦</span>
                 <span>{text.continueJourney}</span>
                 <span className="button-flourish" aria-hidden="true">✦</span>

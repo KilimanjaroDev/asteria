@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { BodyAppearance } from './bodyShape'
 
 type ScreenSide = 'left' | 'right'
 
@@ -11,6 +12,13 @@ type CharacterPortrait3DProps = {
    * now and then turn to each other and smile, at the same moment.
    */
   partnerSide?: ScreenSide
+  /**
+   * 'portrait': head and shoulders. 'fullBody': the whole figure, which the
+   * player can turn with a swipe.
+   */
+  framing?: 'portrait' | 'fullBody'
+  /** Skin colour, height and body shape. Changes apply without reloading. */
+  appearance?: BodyAppearance
 }
 
 /** Clip that loops underneath everything else. */
@@ -36,7 +44,19 @@ const HEAD_TO_CAMERA = [0, -0.021, 1.818] as const
 const HEAD_TO_TARGET = [0, -0.01, 0] as const
 const HEAD_BONE = 'head'
 
-const SKIN_COLOR = 0xe2b08c
+/**
+ * Full-height shot: a longer lens from further back, framed so the tallest
+ * body the height slider allows still fits, feet at the bottom.
+ */
+const FULL_BODY_FOV = 22
+/** Tallest model scale the view leaves room for, plus a margin. */
+const FULL_BODY_ROOM = 1.07 * 1.08
+/** Radians of turn per CSS pixel of horizontal drag. */
+const DRAG_TURN = 0.012
+/** How fast a released figure turns back to face the camera (1/s). */
+const TURN_BACK_RATE = 3
+
+const SKIN_COLOR = '#e2b08c'
 
 /**
  * Turn-and-smile clips, named from the character's side: Greet_Left turns
@@ -120,6 +140,74 @@ const greeting = {
   },
 }
 
+/** Linear saturation above which an eye texel counts as iris. */
+const IRIS_SATURATION = 0.04
+
+type TextureStats = {
+  /** Average linear brightness of the texels that get recoloured. */
+  mean: number
+  /** For an eye texture: the iris as a circle in texture coordinates. */
+  iris?: { u: number; v: number; radius: number }
+}
+
+/**
+ * Reads a small copy of a texture's image. For hair, the average brightness of
+ * its opaque texels. For an eye, finds the iris (the coloured texels: their
+ * centre and the distance that holds 95% of them) and the average brightness
+ * inside it, leaving out the pupil. Falls back to typical values if the image
+ * cannot be read.
+ */
+function readTextureStats(texture: { image?: unknown } | null, kind: 'hair' | 'eyes'): TextureStats {
+  const fallback: TextureStats = { mean: 0.3 }
+  const image = texture?.image
+  if (!(image instanceof ImageBitmap || image instanceof HTMLImageElement || image instanceof HTMLCanvasElement)) {
+    return fallback
+  }
+  const size = 128
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) return fallback
+  context.drawImage(image, 0, 0, size, size)
+  const pixels = context.getImageData(0, 0, size, size).data
+  const toLinear = (value: number) => {
+    const c = value / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  const texels: { u: number; v: number; luminance: number; saturation: number }[] = []
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (pixels[i + 3] < 128) continue
+    const red = toLinear(pixels[i])
+    const green = toLinear(pixels[i + 1])
+    const blue = toLinear(pixels[i + 2])
+    const texel = i / 4
+    texels.push({
+      // glTF textures are not flipped: v = 0 is the top row of the image.
+      u: ((texel % size) + 0.5) / size,
+      v: (Math.floor(texel / size) + 0.5) / size,
+      luminance: 0.2126 * red + 0.7152 * green + 0.0722 * blue,
+      saturation: Math.max(red, green, blue) - Math.min(red, green, blue),
+    })
+  }
+  const average = (values: number[]) => (values.length > 0 ? values.reduce((sum, value) => sum + value, 0) / values.length : 0)
+
+  if (kind === 'hair') {
+    const mean = average(texels.map((texel) => texel.luminance))
+    return mean > 0 ? { mean } : fallback
+  }
+
+  const coloured = texels.filter((texel) => texel.saturation >= IRIS_SATURATION)
+  if (coloured.length < 8) return fallback
+  const u = average(coloured.map((texel) => texel.u))
+  const v = average(coloured.map((texel) => texel.v))
+  const distances = coloured.map((texel) => Math.hypot(texel.u - u, texel.v - v)).sort((x, y) => x - y)
+  const radius = distances[Math.floor(distances.length * 0.95)]
+  const inside = texels.filter((texel) => Math.hypot(texel.u - u, texel.v - v) <= radius && texel.luminance > 0.02)
+  const mean = average(inside.map((texel) => texel.luminance))
+  return { mean: mean > 0 ? mean : fallback.mean, iris: { u, v, radius } }
+}
+
 function blinkAmount(elapsed: number) {
   if (elapsed < 0) return 0
   if (elapsed < BLINK_CLOSE) return elapsed / BLINK_CLOSE
@@ -127,9 +215,23 @@ function blinkAmount(elapsed: number) {
   return opening < 1 ? 1 - opening : 0
 }
 
-export function CharacterPortrait3D({ modelUrl, fallback, partnerSide }: CharacterPortrait3DProps) {
+export function CharacterPortrait3D({
+  modelUrl,
+  fallback,
+  partnerSide,
+  framing = 'portrait',
+  appearance,
+}: CharacterPortrait3DProps) {
   const hostRef = useRef<HTMLSpanElement>(null)
   const [isReady, setIsReady] = useState(false)
+  const appearanceRef = useRef(appearance)
+  /** Draws a frame now; set while the animation loop is not running. */
+  const redrawRef = useRef<(() => void) | undefined>(undefined)
+
+  useEffect(() => {
+    appearanceRef.current = appearance
+    redrawRef.current?.()
+  }, [appearance])
 
   useEffect(() => {
     const host = hostRef.current
@@ -151,8 +253,9 @@ export function CharacterPortrait3D({ modelUrl, fallback, partnerSide }: Charact
       canvas.className = 'character-portrait-3d__canvas'
       canvas.setAttribute('aria-hidden', 'true')
 
+      const isFullBody = framing === 'fullBody'
       const scene = new THREE.Scene()
-      const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 3 / 4, 0.1, 10)
+      const camera = new THREE.PerspectiveCamera(isFullBody ? FULL_BODY_FOV : CAMERA_FOV, 3 / 4, 0.1, 20)
 
       scene.add(new THREE.HemisphereLight(0xfff4e6, 0x6b4a3a, 1.3))
       const keyLight = new THREE.DirectionalLight(0xffffff, 2.2)
@@ -171,11 +274,19 @@ export function CharacterPortrait3D({ modelUrl, fallback, partnerSide }: Charact
       scene.add(model)
 
       model.updateMatrixWorld(true)
-      const head = model.getObjectByName(HEAD_BONE)
-      if (!head) throw new Error(`Model has no "${HEAD_BONE}" bone`)
-      const headPosition = head.getWorldPosition(new THREE.Vector3())
-      camera.position.copy(headPosition).add(new THREE.Vector3(...HEAD_TO_CAMERA))
-      camera.lookAt(headPosition.clone().add(new THREE.Vector3(...HEAD_TO_TARGET)))
+      if (isFullBody) {
+        // The model stands on the origin facing +Z; scaling keeps the feet down.
+        const viewHeight = new THREE.Box3().setFromObject(model).max.y * FULL_BODY_ROOM
+        const distance = viewHeight / 2 / Math.tan(THREE.MathUtils.degToRad(FULL_BODY_FOV / 2))
+        camera.position.set(0, viewHeight / 2, distance)
+        camera.lookAt(0, viewHeight / 2, 0)
+      } else {
+        const head = model.getObjectByName(HEAD_BONE)
+        if (!head) throw new Error(`Model has no "${HEAD_BONE}" bone`)
+        const headPosition = head.getWorldPosition(new THREE.Vector3())
+        camera.position.copy(headPosition).add(new THREE.Vector3(...HEAD_TO_CAMERA))
+        camera.lookAt(headPosition.clone().add(new THREE.Vector3(...HEAD_TO_TARGET)))
+      }
 
       // Meshes with face shape keys: the body carries the animation, the
       // eyelashes and eyebrows copy its values by shape key name.
@@ -198,7 +309,9 @@ export function CharacterPortrait3D({ modelUrl, fallback, partnerSide }: Charact
         .filter((index): index is number => index !== undefined)
 
       // The draft has no skin material yet.
-      body.material = new THREE.MeshStandardMaterial({ color: SKIN_COLOR, roughness: 0.6 })
+      const skin = new THREE.MeshStandardMaterial({ color: SKIN_COLOR, roughness: 0.6 })
+      body.material = skin
+      let skinColor = SKIN_COLOR
 
       // Hair cards overlap, so sorted alpha blending flickers. Cut them out
       // with an alpha test and write depth instead.
@@ -212,6 +325,55 @@ export function CharacterPortrait3D({ modelUrl, fallback, partnerSide }: Charact
           material.alphaToCoverage = true
         }
       })
+
+      // Hair, eyebrow and iris recolouring: the shader keeps each texel's
+      // brightness (strands, iris fibres) and gives it the new colour, scaled
+      // so the average brightness lands on the chosen colour. For the eyes
+      // the whole iris circle changes (its dark ring too); the white stays.
+      // (The loader drops dots from names: "Woman.eyes" arrives as "Womaneyes".)
+      type Dye = { tint: { value: InstanceType<typeof THREE.Color> }; amount: { value: number }; mean: number }
+      const dyes: Record<'hair' | 'eyes', Dye[]> = { hair: [], eyes: [] }
+      model.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return
+        const kind = /hair|eyebrow/i.test(object.name) ? 'hair' : /eyes$/i.test(object.name) ? 'eyes' : undefined
+        if (!kind) return
+        const materials = Array.isArray(object.material) ? object.material : [object.material]
+        for (const material of materials) {
+          if (!(material instanceof THREE.MeshStandardMaterial) || !material.map) continue
+          const stats = readTextureStats(material.map, kind)
+          if (kind === 'eyes' && !stats.iris) continue
+          const dye: Dye = { tint: { value: new THREE.Color(1, 1, 1) }, amount: { value: 0 }, mean: stats.mean }
+          dyes[kind].push(dye)
+          const iris = stats.iris
+          const mask = iris
+            ? `(1.0 - smoothstep(${(iris.radius * 0.94).toFixed(4)}, ${(iris.radius * 1.04).toFixed(4)},
+                distance(vMapUv, vec2(${iris.u.toFixed(4)}, ${iris.v.toFixed(4)}))))`
+            : '1.0'
+          material.onBeforeCompile = (shader) => {
+            shader.uniforms.dyeTint = dye.tint
+            shader.uniforms.dyeAmount = dye.amount
+            shader.fragmentShader = `uniform vec3 dyeTint;\nuniform float dyeAmount;\n${shader.fragmentShader.replace(
+              '#include <map_fragment>',
+              `#include <map_fragment>
+              diffuseColor.rgb = mix(
+                diffuseColor.rgb,
+                dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * dyeTint,
+                dyeAmount * ${mask}
+              );`,
+            )}`
+          }
+          material.customProgramCacheKey = () => `dye-${kind}-${mask}`
+        }
+      })
+      const dyedColor: Record<'hair' | 'eyes', string | null> = { hair: null, eyes: null }
+      function applyDye(kind: 'hair' | 'eyes', color: string | null) {
+        dyedColor[kind] = color
+        const target = new THREE.Color(color ?? '#ffffff')
+        for (const dye of dyes[kind]) {
+          dye.amount.value = color ? 1 : 0
+          dye.tint.value.copy(target).multiplyScalar(1 / dye.mean)
+        }
+      }
 
       const mixer = new THREE.AnimationMixer(model)
       const baseClip = gltf.animations.find((clip) => clip.name === BASE_CLIP)
@@ -243,6 +405,10 @@ export function CharacterPortrait3D({ modelUrl, fallback, partnerSide }: Charact
       let greetHoldEndsAt: number | undefined
       let blinkStartedAt = -1
       let nextBlinkAt = randomBetween(BLINK_GAP)
+      /** Turn of the figure around its vertical axis, in radians. */
+      let turn = 0
+      let dragPointer: number | undefined
+      let dragLastX = 0
 
       mixer.addEventListener('finished', () => {
         clipPlaying = false
@@ -279,6 +445,12 @@ export function CharacterPortrait3D({ modelUrl, fallback, partnerSide }: Charact
           nextBlinkAt = time + (Math.random() < DOUBLE_BLINK_CHANCE ? 0.3 : randomBetween(BLINK_GAP))
         }
 
+        if (dragPointer === undefined && turn !== 0) {
+          // Turn back the short way round.
+          turn = Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.exp(-TURN_BACK_RATE * deltaSeconds)
+          if (Math.abs(turn) < 0.001) turn = 0
+        }
+
         mixer.update(deltaSeconds)
       }
 
@@ -290,9 +462,34 @@ export function CharacterPortrait3D({ modelUrl, fallback, partnerSide }: Charact
        * whenever a clip starts, so a leftover blink would stick.
        */
       function draw() {
+        const looks = appearanceRef.current
+        // The portrait camera is fixed to the head, so only the full view scales.
+        model.scale.setScalar(isFullBody ? (looks?.scale ?? 1) : 1)
+        model.rotation.y = turn
+        const wantedSkin = looks?.skinColor ?? SKIN_COLOR
+        if (wantedSkin !== skinColor) {
+          skinColor = wantedSkin
+          skin.color.set(wantedSkin)
+        }
+        const wantedHair = looks?.hairColor ?? null
+        if (wantedHair !== dyedColor.hair) applyDye('hair', wantedHair)
+        const wantedEyes = looks?.eyeColor ?? null
+        if (wantedEyes !== dyedColor.eyes) applyDye('eyes', wantedEyes)
+
+        // Body shape and the blink go on top of what the mixer wrote, and come
+        // off again after the frame.
+        const overlay = new Map<number, number>()
+        for (const [name, value] of Object.entries(looks?.morphs ?? {})) {
+          const index = bodyDictionary[name]
+          if (index !== undefined) overlay.set(index, value)
+        }
         const blink = blinkAmount(time - blinkStartedAt)
-        const animatedBlink = blinkIndices.map((index) => bodyInfluences[index])
-        for (const index of blinkIndices) bodyInfluences[index] = Math.max(bodyInfluences[index], blink)
+        for (const index of blinkIndices) overlay.set(index, Math.max(bodyInfluences[index], blink))
+        const animated = new Map<number, number>()
+        for (const [index, value] of overlay) {
+          animated.set(index, bodyInfluences[index])
+          bodyInfluences[index] = value
+        }
 
         for (const mesh of followers) {
           const dictionary = mesh.morphTargetDictionary
@@ -305,9 +502,7 @@ export function CharacterPortrait3D({ modelUrl, fallback, partnerSide }: Charact
         }
 
         renderer.render(scene, camera)
-        blinkIndices.forEach((index, i) => {
-          bodyInfluences[index] = animatedBlink[i]
-        })
+        for (const [index, value] of animated) bodyInfluences[index] = value
       }
 
       function renderFrame() {
@@ -352,6 +547,37 @@ export function CharacterPortrait3D({ modelUrl, fallback, partnerSide }: Charact
         visibilityObserver.observe(container)
       }
 
+      // Without the animation loop, changes are drawn when they happen.
+      if (prefersReducedMotion) redrawRef.current = draw
+
+      // Swipe sideways to turn the figure; it turns back when let go.
+      function onPointerDown(event: PointerEvent) {
+        if (dragPointer !== undefined || (event.pointerType === 'mouse' && event.button !== 0)) return
+        dragPointer = event.pointerId
+        dragLastX = event.clientX
+        container.setPointerCapture(event.pointerId)
+      }
+      function onPointerMove(event: PointerEvent) {
+        if (event.pointerId !== dragPointer) return
+        turn += (event.clientX - dragLastX) * DRAG_TURN
+        dragLastX = event.clientX
+        if (prefersReducedMotion) draw()
+      }
+      function onPointerUp(event: PointerEvent) {
+        if (event.pointerId !== dragPointer) return
+        dragPointer = undefined
+        if (prefersReducedMotion) {
+          turn = 0
+          draw()
+        }
+      }
+      if (isFullBody) {
+        container.addEventListener('pointerdown', onPointerDown)
+        container.addEventListener('pointermove', onPointerMove)
+        container.addEventListener('pointerup', onPointerUp)
+        container.addEventListener('pointercancel', onPointerUp)
+      }
+
       let greetMember: GreetMember | undefined
       if (greetAction && !prefersReducedMotion) {
         greetMember = {
@@ -371,6 +597,11 @@ export function CharacterPortrait3D({ modelUrl, fallback, partnerSide }: Charact
 
       cleanup = () => {
         if (greetMember) greeting.leave(greetMember)
+        redrawRef.current = undefined
+        container.removeEventListener('pointerdown', onPointerDown)
+        container.removeEventListener('pointermove', onPointerMove)
+        container.removeEventListener('pointerup', onPointerUp)
+        container.removeEventListener('pointercancel', onPointerUp)
         renderer.setAnimationLoop(null)
         visibilityObserver?.disconnect()
         resizeObserver.disconnect()
@@ -401,10 +632,13 @@ export function CharacterPortrait3D({ modelUrl, fallback, partnerSide }: Charact
       cleanup()
       setIsReady(false)
     }
-  }, [modelUrl, partnerSide])
+  }, [modelUrl, partnerSide, framing])
 
   return (
-    <span ref={hostRef} className={`character-portrait-3d${isReady ? ' is-ready' : ''}`}>
+    <span
+      ref={hostRef}
+      className={`character-portrait-3d${framing === 'fullBody' ? ' character-portrait-3d--full-body' : ''}${isReady ? ' is-ready' : ''}`}
+    >
       {fallback}
     </span>
   )
