@@ -3,7 +3,10 @@ import cornerImage from '../img/corner.png'
 import coupleImage from '../img/couple_1.jpeg'
 import characterArtImage from '../img/couple_3.jpeg'
 import backgroundMusic from '../sounds/main_1.mp3'
+import { CharacterPortrait3D } from './CharacterPortrait3D'
 import './App.css'
+
+const FEMALE_MODEL_URL = `${import.meta.env.BASE_URL}models/characters/character-female-draft.glb`
 
 type Language = 'en' | 'uk'
 type Gender = 'woman' | 'man'
@@ -319,7 +322,14 @@ function App() {
                         onClick={() => handleGenderSelect(gender)}
                       >
                         <span className="character-portrait">
-                          <CharacterPortrait gender={gender} />
+                          {gender === 'woman' ? (
+                            <CharacterPortrait3D
+                              modelUrl={FEMALE_MODEL_URL}
+                              fallback={<CharacterPortrait gender={gender} />}
+                            />
+                          ) : (
+                            <CharacterPortrait gender={gender} />
+                          )}
                         </span>
                         <span className="character-name">{text[gender]}</span>
                       </button>
