@@ -6,7 +6,10 @@ import backgroundMusic from '../sounds/main_1.mp3'
 import { CharacterPortrait3D } from './CharacterPortrait3D'
 import './App.css'
 
-const FEMALE_MODEL_URL = `${import.meta.env.BASE_URL}models/characters/character-female-draft.glb`
+const CHARACTER_MODEL_URLS: Record<Gender, string> = {
+  woman: `${import.meta.env.BASE_URL}models/characters/character-female-draft.glb`,
+  man: `${import.meta.env.BASE_URL}models/characters/character-male-draft.glb`,
+}
 
 type Language = 'en' | 'uk'
 type Gender = 'woman' | 'man'
@@ -322,14 +325,10 @@ function App() {
                         onClick={() => handleGenderSelect(gender)}
                       >
                         <span className="character-portrait">
-                          {gender === 'woman' ? (
-                            <CharacterPortrait3D
-                              modelUrl={FEMALE_MODEL_URL}
-                              fallback={<CharacterPortrait gender={gender} />}
-                            />
-                          ) : (
-                            <CharacterPortrait gender={gender} />
-                          )}
+                          <CharacterPortrait3D
+                            modelUrl={CHARACTER_MODEL_URLS[gender]}
+                            fallback={<CharacterPortrait gender={gender} />}
+                          />
                         </span>
                         <span className="character-name">{text[gender]}</span>
                       </button>

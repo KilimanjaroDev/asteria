@@ -19,13 +19,15 @@ const BLINK_CLOSE = 0.08
 const BLINK_OPEN = 0.14
 
 /**
- * Camera matching the PortraitCam in the Blender working file (164 mm lens, 3:4):
- * a close head-and-shoulders shot, so the face reads larger here than in the
- * full-height character view later.
+ * Close head-and-shoulders shot (164 mm lens, 3:4), so the face reads larger
+ * here than in the full-height character view later. The camera is placed
+ * relative to the head bone, so every character gets the same framing
+ * whatever their height. Matches the PortraitCam in the Blender working file.
  */
 const CAMERA_FOV = 12.53
-const CAMERA_POSITION = [0, 1.431, 1.84] as const
-const CAMERA_TARGET = [0, 1.442, 0.022] as const
+const HEAD_TO_CAMERA = [0, -0.021, 1.818] as const
+const HEAD_TO_TARGET = [0, -0.01, 0] as const
+const HEAD_BONE = 'head'
 
 const SKIN_COLOR = 0xe2b08c
 
@@ -66,8 +68,6 @@ export function CharacterPortrait3D({ modelUrl, fallback }: CharacterPortrait3DP
 
       const scene = new THREE.Scene()
       const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 3 / 4, 0.1, 10)
-      camera.position.set(...CAMERA_POSITION)
-      camera.lookAt(...CAMERA_TARGET)
 
       scene.add(new THREE.HemisphereLight(0xfff4e6, 0x6b4a3a, 1.3))
       const keyLight = new THREE.DirectionalLight(0xffffff, 2.2)
@@ -84,6 +84,13 @@ export function CharacterPortrait3D({ modelUrl, fallback }: CharacterPortrait3DP
 
       const model = gltf.scene
       scene.add(model)
+
+      model.updateMatrixWorld(true)
+      const head = model.getObjectByName(HEAD_BONE)
+      if (!head) throw new Error(`Model has no "${HEAD_BONE}" bone`)
+      const headPosition = head.getWorldPosition(new THREE.Vector3())
+      camera.position.copy(headPosition).add(new THREE.Vector3(...HEAD_TO_CAMERA))
+      camera.lookAt(headPosition.clone().add(new THREE.Vector3(...HEAD_TO_TARGET)))
 
       // Meshes with face shape keys: the body carries the animation, the
       // eyelashes and eyebrows copy its values by shape key name.
