@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+type ScreenSide = 'left' | 'right'
+
 type CharacterPortrait3DProps = {
   modelUrl: string
   /** Shown until the model is ready, and kept if WebGL or loading fails. */
   fallback: ReactNode
+  /**
+   * Where the other character stands on screen. Portraits that have one
+   * now and then turn to each other and smile, at the same moment.
+   */
+  partnerSide?: ScreenSide
 }
 
 /** Clip that loops underneath everything else. */
@@ -31,8 +38,86 @@ const HEAD_BONE = 'head'
 
 const SKIN_COLOR = 0xe2b08c
 
+/**
+ * Turn-and-smile clips, named from the character's side: Greet_Left turns
+ * to the character's left, which is the right of the screen.
+ */
+const GREET_PREFIX = 'Greet_'
+const GREET_CLIP_BY_PARTNER_SIDE: Record<ScreenSide, string> = {
+  right: 'Greet_Left',
+  left: 'Greet_Right',
+}
+/**
+ * Clip time (s) at which the turn and the smile are both fully held. Each
+ * portrait pauses its greeting here for its own random extra time, so the
+ * two smiles fade, and the heads turn back, at different moments.
+ */
+const GREET_HOLD_AT = 110 / 30
+const GREET_EXTRA_HOLD = [0, 4] as const
+/** Seconds between two greetings, and before the first one. */
+const GREET_GAP = [15, 30] as const
+const FIRST_GREET_DELAY = [8, 14] as const
+/** How often a pending greeting checks whether every portrait is free. */
+const GREET_POLL_MS = 250
+
 function randomBetween([min, max]: readonly [number, number]) {
   return min + Math.random() * (max - min)
+}
+
+type GreetMember = {
+  /** On screen, loaded and animating. */
+  isActive: () => boolean
+  /** Playing a clip that must not be cut short. */
+  isBusy: () => boolean
+  greet: () => void
+}
+
+/**
+ * Shared by every portrait on the page: picks a random moment, waits until
+ * each portrait has finished its current clip, then starts the greeting in
+ * all of them in the same tick.
+ */
+const greeting = {
+  members: new Set<GreetMember>(),
+  pending: false,
+  timer: undefined as ReturnType<typeof setTimeout> | undefined,
+
+  join(member: GreetMember) {
+    this.members.add(member)
+    if (this.members.size === 2) this.schedule(FIRST_GREET_DELAY)
+  },
+
+  leave(member: GreetMember) {
+    this.members.delete(member)
+    if (this.members.size < 2) {
+      clearTimeout(this.timer)
+      this.timer = undefined
+      this.pending = false
+    }
+  },
+
+  schedule(delay: readonly [number, number]) {
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => this.begin(), randomBetween(delay) * 1000)
+  },
+
+  begin() {
+    const members = [...this.members]
+    if (members.length < 2 || !members.every((member) => member.isActive())) {
+      this.pending = false
+      this.schedule(GREET_GAP)
+      return
+    }
+    // Hold back new random clips and wait for the running ones to end.
+    this.pending = true
+    if (members.some((member) => member.isBusy())) {
+      this.timer = setTimeout(() => this.begin(), GREET_POLL_MS)
+      return
+    }
+    this.pending = false
+    for (const member of members) member.greet()
+    this.schedule(GREET_GAP)
+  },
 }
 
 function blinkAmount(elapsed: number) {
@@ -42,7 +127,7 @@ function blinkAmount(elapsed: number) {
   return opening < 1 ? 1 - opening : 0
 }
 
-export function CharacterPortrait3D({ modelUrl, fallback }: CharacterPortrait3DProps) {
+export function CharacterPortrait3D({ modelUrl, fallback, partnerSide }: CharacterPortrait3DProps) {
   const hostRef = useRef<HTMLSpanElement>(null)
   const [isReady, setIsReady] = useState(false)
 
@@ -107,7 +192,6 @@ export function CharacterPortrait3D({ modelUrl, fallback }: CharacterPortrait3DP
       if (!body?.morphTargetDictionary || !body.morphTargetInfluences) throw new Error('Body mesh has no shape keys')
       const bodyDictionary = body.morphTargetDictionary
       const bodyInfluences = body.morphTargetInfluences
-      const animatedInfluences = bodyInfluences.slice()
       const followers = morphMeshes.filter((mesh) => mesh !== body)
       const blinkIndices = ['eyeBlinkLeft', 'eyeBlinkRight']
         .map((name) => bodyDictionary[name])
@@ -134,14 +218,19 @@ export function CharacterPortrait3D({ modelUrl, fallback }: CharacterPortrait3DP
       if (baseClip) mixer.clipAction(baseClip).play()
 
       // Random clips start and end in the neutral pose and play on top of the base loop.
+      function onceAdditiveAction(clip: InstanceType<typeof THREE.AnimationClip>) {
+        THREE.AnimationUtils.makeClipAdditive(clip)
+        const action = mixer.clipAction(clip)
+        action.setLoop(THREE.LoopOnce, 1)
+        return action
+      }
       const randomActions = gltf.animations
-        .filter((clip) => clip.name !== BASE_CLIP)
-        .map((clip) => {
-          THREE.AnimationUtils.makeClipAdditive(clip)
-          const action = mixer.clipAction(clip)
-          action.setLoop(THREE.LoopOnce, 1)
-          return action
-        })
+        .filter((clip) => clip.name !== BASE_CLIP && !clip.name.startsWith(GREET_PREFIX))
+        .map(onceAdditiveAction)
+      const greetClip = partnerSide
+        ? gltf.animations.find((clip) => clip.name === GREET_CLIP_BY_PARTNER_SIDE[partnerSide])
+        : undefined
+      const greetAction = greetClip ? onceAdditiveAction(greetClip) : undefined
 
       const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -150,6 +239,8 @@ export function CharacterPortrait3D({ modelUrl, fallback }: CharacterPortrait3DP
       let nextClipAt = randomBetween(FIRST_CLIP_DELAY)
       let clipPlaying = false
       let lastClipIndex = -1
+      let greetExtraHold = 0
+      let greetHoldEndsAt: number | undefined
       let blinkStartedAt = -1
       let nextBlinkAt = randomBetween(BLINK_GAP)
 
@@ -172,20 +263,35 @@ export function CharacterPortrait3D({ modelUrl, fallback }: CharacterPortrait3DP
       function update(deltaSeconds: number) {
         time += deltaSeconds
 
-        if (!clipPlaying && time >= nextClipAt) startRandomClip()
+        if (!clipPlaying && !greeting.pending && time >= nextClipAt) startRandomClip()
+
+        if (greetAction?.isRunning() && greetHoldEndsAt === undefined && greetAction.time >= GREET_HOLD_AT) {
+          greetAction.time = GREET_HOLD_AT
+          greetAction.paused = true
+          greetHoldEndsAt = time + greetExtraHold
+        }
+        if (greetAction?.paused && greetHoldEndsAt !== undefined && time >= greetHoldEndsAt) {
+          greetAction.paused = false
+        }
 
         if (time >= nextBlinkAt) {
           blinkStartedAt = time
           nextBlinkAt = time + (Math.random() < DOUBLE_BLINK_CHANCE ? 0.3 : randomBetween(BLINK_GAP))
         }
 
-        // The mixer only writes a shape key when its value changes, so put back
-        // what it wrote last time before the blink overlay is replaced.
-        for (let index = 0; index < bodyInfluences.length; index++) bodyInfluences[index] = animatedInfluences[index]
         mixer.update(deltaSeconds)
-        for (let index = 0; index < bodyInfluences.length; index++) animatedInfluences[index] = bodyInfluences[index]
+      }
 
+      /**
+       * Draws one frame with the blink laid over the animated shape keys, then
+       * takes the blink off again. Outside this call the body's shape keys
+       * hold only what the mixer wrote: the mixer writes a key only when its
+       * value changes, and remembers a key's current value as its rest value
+       * whenever a clip starts, so a leftover blink would stick.
+       */
+      function draw() {
         const blink = blinkAmount(time - blinkStartedAt)
+        const animatedBlink = blinkIndices.map((index) => bodyInfluences[index])
         for (const index of blinkIndices) bodyInfluences[index] = Math.max(bodyInfluences[index], blink)
 
         for (const mesh of followers) {
@@ -197,6 +303,11 @@ export function CharacterPortrait3D({ modelUrl, fallback }: CharacterPortrait3DP
             influences[index] = bodyIndex === undefined ? 0 : bodyInfluences[bodyIndex]
           }
         }
+
+        renderer.render(scene, camera)
+        blinkIndices.forEach((index, i) => {
+          bodyInfluences[index] = animatedBlink[i]
+        })
       }
 
       function renderFrame() {
@@ -204,7 +315,7 @@ export function CharacterPortrait3D({ modelUrl, fallback }: CharacterPortrait3DP
         const deltaSeconds = Math.min((now - lastFrame) / 1000, 0.1)
         lastFrame = now
         update(deltaSeconds)
-        renderer.render(scene, camera)
+        draw()
       }
 
       function resize() {
@@ -214,7 +325,7 @@ export function CharacterPortrait3D({ modelUrl, fallback }: CharacterPortrait3DP
         renderer.setSize(width, height, false)
         camera.aspect = width / height
         camera.updateProjectionMatrix()
-        if (prefersReducedMotion) renderer.render(scene, camera)
+        if (prefersReducedMotion) draw()
       }
 
       container.appendChild(canvas)
@@ -223,13 +334,15 @@ export function CharacterPortrait3D({ modelUrl, fallback }: CharacterPortrait3DP
       resize()
 
       let visibilityObserver: IntersectionObserver | undefined
+      let isOnScreen = false
       if (prefersReducedMotion) {
         update(0)
-        renderer.render(scene, camera)
+        draw()
       } else {
         // Only animate while the portrait is on screen.
         visibilityObserver = new IntersectionObserver(([entry]) => {
-          if (entry?.isIntersecting) {
+          isOnScreen = entry?.isIntersecting ?? false
+          if (isOnScreen) {
             lastFrame = performance.now()
             renderer.setAnimationLoop(renderFrame)
           } else {
@@ -239,9 +352,25 @@ export function CharacterPortrait3D({ modelUrl, fallback }: CharacterPortrait3DP
         visibilityObserver.observe(container)
       }
 
+      let greetMember: GreetMember | undefined
+      if (greetAction && !prefersReducedMotion) {
+        greetMember = {
+          isActive: () => isOnScreen,
+          isBusy: () => clipPlaying,
+          greet: () => {
+            clipPlaying = true
+            greetHoldEndsAt = undefined
+            greetExtraHold = randomBetween(GREET_EXTRA_HOLD)
+            greetAction.reset().play()
+          },
+        }
+        greeting.join(greetMember)
+      }
+
       setIsReady(true)
 
       cleanup = () => {
+        if (greetMember) greeting.leave(greetMember)
         renderer.setAnimationLoop(null)
         visibilityObserver?.disconnect()
         resizeObserver.disconnect()
@@ -272,7 +401,7 @@ export function CharacterPortrait3D({ modelUrl, fallback }: CharacterPortrait3DP
       cleanup()
       setIsReady(false)
     }
-  }, [modelUrl])
+  }, [modelUrl, partnerSide])
 
   return (
     <span ref={hostRef} className={`character-portrait-3d${isReady ? ' is-ready' : ''}`}>

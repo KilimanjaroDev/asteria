@@ -328,6 +328,7 @@ function App() {
                           <CharacterPortrait3D
                             modelUrl={CHARACTER_MODEL_URLS[gender]}
                             fallback={<CharacterPortrait gender={gender} />}
+                            partnerSide={gender === 'man' ? 'right' : 'left'}
                           />
                         </span>
                         <span className="character-name">{text[gender]}</span>
