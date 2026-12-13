@@ -115,6 +115,19 @@ export function CharacterPortrait3D({ modelUrl, fallback }: CharacterPortrait3DP
       // The draft has no skin material yet.
       body.material = new THREE.MeshStandardMaterial({ color: SKIN_COLOR, roughness: 0.6 })
 
+      // Hair cards overlap, so sorted alpha blending flickers. Cut them out
+      // with an alpha test and write depth instead.
+      model.traverse((object) => {
+        if (!(object instanceof THREE.Mesh) || !/hair/i.test(object.name)) return
+        const materials = Array.isArray(object.material) ? object.material : [object.material]
+        for (const material of materials) {
+          material.transparent = false
+          material.alphaTest = 0.5
+          material.depthWrite = true
+          material.alphaToCoverage = true
+        }
+      })
+
       const mixer = new THREE.AnimationMixer(model)
       const baseClip = gltf.animations.find((clip) => clip.name === BASE_CLIP)
       if (baseClip) mixer.clipAction(baseClip).play()
