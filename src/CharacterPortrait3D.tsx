@@ -107,6 +107,7 @@ export function CharacterPortrait3D({ modelUrl, fallback }: CharacterPortrait3DP
       if (!body?.morphTargetDictionary || !body.morphTargetInfluences) throw new Error('Body mesh has no shape keys')
       const bodyDictionary = body.morphTargetDictionary
       const bodyInfluences = body.morphTargetInfluences
+      const animatedInfluences = bodyInfluences.slice()
       const followers = morphMeshes.filter((mesh) => mesh !== body)
       const blinkIndices = ['eyeBlinkLeft', 'eyeBlinkRight']
         .map((name) => bodyDictionary[name])
@@ -178,8 +179,11 @@ export function CharacterPortrait3D({ modelUrl, fallback }: CharacterPortrait3DP
           nextBlinkAt = time + (Math.random() < DOUBLE_BLINK_CHANCE ? 0.3 : randomBetween(BLINK_GAP))
         }
 
-        bodyInfluences.fill(0)
+        // The mixer only writes a shape key when its value changes, so put back
+        // what it wrote last time before the blink overlay is replaced.
+        for (let index = 0; index < bodyInfluences.length; index++) bodyInfluences[index] = animatedInfluences[index]
         mixer.update(deltaSeconds)
+        for (let index = 0; index < bodyInfluences.length; index++) animatedInfluences[index] = bodyInfluences[index]
 
         const blink = blinkAmount(time - blinkStartedAt)
         for (const index of blinkIndices) bodyInfluences[index] = Math.max(bodyInfluences[index], blink)
