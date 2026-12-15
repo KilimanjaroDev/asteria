@@ -1,21 +1,30 @@
 import type * as ThreeModule from 'three'
+import { createNightStars } from './nightStars'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 type Three = typeof ThreeModule
 
 /**
- * The fairy-tale evening around the full-height figure: a sunset sky over
- * wooded hills and a meadow, all painted in code. The figure stands on the
+ * The fairy-tale evening around the full-height figure: a deep blue night over a
+ * meadow, with woods far off on the horizon, all painted in code. The figure stands on the
  * origin facing +Z, on the steps of a stone arch that is loaded separately.
  */
 export type EveningScene = {
+  /** Moves the stars on. Without it the sky stands still. */
+  update: (deltaSeconds: number, camera: ThreeModule.PerspectiveCamera) => void
   dispose: () => void
 }
 
-const STAR_COUNT = 160
+/**
+ * Colour the meadow fades into. The night is kept dark, so that skin of any
+ * tone stands out against it.
+ */
+const HAZE = '#081026'
+/** The woods on the horizon, barely darker than the sky behind them. */
+const WOODS = '#0a152e'
 /** The arch with its steps; its floor is at height 0. */
 const ARCH_URL = '/models/scene/arch.glb'
-/** Brightens the stone, whose photo is darker than the painted evening. */
+/** Brightens the stone, whose photo is too dark for the scene. */
 const ARCH_BRIGHTNESS = 1.4
 /** Metres from the floor of the arch down to the grass. */
 const GRASS_DEPTH = 0.23
@@ -41,43 +50,12 @@ function paint(width: number, height: number, draw: (context: CanvasRenderingCon
 function paintSky(context: CanvasRenderingContext2D) {
   const { width, height } = context.canvas
   const sky = context.createLinearGradient(0, 0, 0, height)
-  sky.addColorStop(0.2, '#3d3a7c')
-  sky.addColorStop(0.42, '#7c569b')
-  sky.addColorStop(0.55, '#d27a90')
-  sky.addColorStop(0.64, '#f9a878')
-  sky.addColorStop(0.7, '#ffd9a0')
+  sky.addColorStop(0.2, '#01030c')
+  sky.addColorStop(0.45, '#040a20')
+  sky.addColorStop(0.58, '#081434')
+  sky.addColorStop(0.68, '#12254c')
   context.fillStyle = sky
   context.fillRect(0, 0, width, height)
-
-  // Long sunset clouds, lit from below.
-  const random = createRandom(11)
-  for (let i = 0; i < 40; i += 1) {
-    const radius = 40 + random() * 110
-    context.save()
-    context.translate(random() * width, height * (0.38 + random() * 0.27))
-    context.scale(1, 0.09 + random() * 0.06)
-    const cloud = context.createRadialGradient(0, 0, 0, 0, 0, radius)
-    cloud.addColorStop(0, random() < 0.5 ? 'rgba(255, 205, 170, 0.5)' : 'rgba(255, 160, 150, 0.42)')
-    cloud.addColorStop(1, 'rgba(255, 170, 150, 0)')
-    context.fillStyle = cloud
-    context.fillRect(-radius, -radius, radius * 2, radius * 2)
-    context.restore()
-  }
-}
-
-/** Fills everything below a wavy line. `base` and `swing` are in pixels. */
-function paintRidge(context: CanvasRenderingContext2D, color: string, base: number, swing: number, phase: number) {
-  const { width, height } = context.canvas
-  context.fillStyle = color
-  context.beginPath()
-  context.moveTo(0, height)
-  for (let x = 0; x <= width; x += 8) {
-    const t = (x / width) * Math.PI * 2
-    const wave = Math.sin(t * 2 + phase) * 0.5 + Math.sin(t * 5 + phase * 2.3) * 0.3 + Math.sin(t * 11 + phase) * 0.12
-    context.lineTo(x, base - wave * swing)
-  }
-  context.lineTo(width, height)
-  context.fill()
 }
 
 function paintFirs(context: CanvasRenderingContext2D, color: string, floor: number, size: number, seed: number) {
@@ -172,72 +150,31 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene, arch?
   // Far to near: each layer slides at its own speed when the camera moves.
   addPicture(paint(1024, 1024, paintSky), 50, [0, 9, -60], -10)
 
-  const random = createRandom(23)
-  const starPositions = new Float32Array(STAR_COUNT * 3)
-  for (let i = 0; i < STAR_COUNT; i += 1) {
-    starPositions.set([(random() - 0.5) * 30, 4.5 + random() ** 0.7 * 14, -59], i * 3)
-  }
-  const starGeometry = keep(new THREE.BufferGeometry())
-  starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3))
-  const stars = new THREE.Points(
-    starGeometry,
-    keep(
-      new THREE.PointsMaterial({
-        color: 0xfff3d6,
-        size: 2.2,
-        sizeAttenuation: false,
-        transparent: true,
-        opacity: 0.75,
-        depthWrite: false,
-        fog: false,
-        toneMapped: false,
-      }),
-    ),
-  )
-  stars.renderOrder = -9
-  scene.add(stars)
+  const stars = keep(createNightStars(THREE, scene))
 
   addPicture(
-    paint(2048, 768, (context) => {
-      paintRidge(context, '#b987a8', 430, 95, 0.6)
-      paintRidge(context, '#93699c', 500, 50, 2.1)
+    paint(2048, 128, (context) => {
+      paintFirs(context, WOODS, 110, 19, 47)
+      context.fillRect(0, 106, 2048, 22)
     }),
-    30,
-    [0, -0.3, -45],
-    -7,
-  )
-  addPicture(
-    paint(2048, 512, (context) => {
-      paintFirs(context, '#5c4a7d', 325, 120, 31)
-      paintRidge(context, '#5c4a7d', 300, 26, 1.2)
-    }),
-    22,
-    [0, -0.3, -28],
-    -6,
-  )
-  addPicture(
-    paint(2048, 512, (context) => {
-      paintFirs(context, '#3f4163', 350, 160, 47)
-      paintRidge(context, '#3f4163', 330, 20, 3.4)
-    }),
-    15,
-    [0, -0.1, -17],
+    44,
+    [0, 0.75, -55],
     -5,
   )
 
-  // The meadow fades into the evening haze.
-  scene.fog = new THREE.Fog(0x3f4163, 9, 24)
+  // The meadow fades into the night.
+  scene.fog = new THREE.Fog(HAZE, 12, 62)
   const grass = textureOf(paint(512, 512, paintGrass))
   grass.wrapS = THREE.RepeatWrapping
   grass.wrapT = THREE.RepeatWrapping
-  grass.repeat.set(16, 16)
+  grass.repeat.set(34, 37)
   grass.anisotropy = 8
   const ground = new THREE.Mesh(
-    keep(new THREE.PlaneGeometry(30, 24)),
-    keep(new THREE.MeshStandardMaterial({ map: grass, roughness: 1 })),
+    keep(new THREE.PlaneGeometry(64, 70)),
+    keep(new THREE.MeshStandardMaterial({ map: grass, color: 0x5d6f96, roughness: 1 })),
   )
   ground.rotation.x = -Math.PI / 2
-  ground.position.set(0, arch ? -GRASS_DEPTH : 0, -5)
+  ground.position.set(0, arch ? -GRASS_DEPTH : 0, -25)
   ground.receiveShadow = true
   scene.add(ground)
 
@@ -273,7 +210,7 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene, arch?
   )
   shadow.rotation.x = -Math.PI / 2
 
-  // Light: sunset sky all round, a warm key, a cool edge from behind, and a
+  // Light: soft sky all round, a warm key, a cool edge from behind, and a
   // low warm light from the right, where a torch will hang later.
   const keyLight = new THREE.DirectionalLight(0xffe6cf, 2.7)
   keyLight.position.set(-1.1, 2.2, 2.6)
@@ -294,6 +231,7 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene, arch?
   scene.add(new THREE.HemisphereLight(0xe6cdea, 0x9a6a50, 1.7), keyLight, rimLight, torchLight)
 
   return {
+    update: stars.update,
     dispose: () => {
       for (const item of disposables) item.dispose()
     },

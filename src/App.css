@@ -438,7 +438,7 @@
   z-index: 0;
   inset: 0;
   overflow: hidden;
-  background: linear-gradient(to bottom, #5a4688, #d27a90 45%, #f9b482 60%, #5c5a48 62%);
+  background: linear-gradient(to bottom, #040a20, #12254c 60%, #081026 62%);
 }
 
 /* Darker edges carry the text. */
