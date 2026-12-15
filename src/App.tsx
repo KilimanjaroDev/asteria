@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import cornerImage from '../img/corner.png'
 import coupleImage from '../img/couple_1.jpeg'
 import characterArtImage from '../img/couple_3.jpeg'
@@ -6,6 +6,8 @@ import backgroundMusic from '../sounds/main_1.mp3'
 import { CharacterPortrait3D } from './CharacterPortrait3D'
 import { PathEmblem } from './PathEmblem'
 import { GOALS, type GoalId } from './goals'
+import { StatsPanel } from './StatsPanel'
+import { NO_STAT_POINTS, changeStat, freeStatPoints, type StatPoints } from './stats'
 import {
   BODY_SLIDERS,
   DEFAULT_BODY_SLIDERS,
@@ -106,10 +108,24 @@ const translations = {
     pathOf: 'Path of the',
     selfGrowthPath: 'Seeker',
     fitnessPath: 'Warrior',
-    knowledgePath: 'Sage',
+    knowledgePath: 'Wizard',
     careerPath: 'Merchant',
     disciplinePath: 'Knight',
     harmonyPath: 'Monk',
+    statsHeadingStart: 'Set your',
+    statsHeadingEnd: 'base attributes',
+    freePoints: 'Free points:',
+    resetStats: 'Reset',
+    addPoint: 'add a point',
+    removePoint: 'take a point back',
+    strength: 'Strength',
+    agility: 'Agility',
+    endurance: 'Endurance',
+    intelligence: 'Intelligence',
+    charisma: 'Charisma',
+    wisdom: 'Wisdom',
+    selfDiscipline: 'Discipline',
+    mastery: 'Mastery',
     back: 'Back',
     coupleAlt: 'A medieval couple with a falcon',
     forgotNotConnected: 'Password recovery will be available when authentication is connected.',
@@ -191,10 +207,24 @@ const translations = {
     pathOf: 'Шлях',
     selfGrowthPath: 'Шукача',
     fitnessPath: 'Воїна',
-    knowledgePath: 'Мудреця',
+    knowledgePath: 'Мага',
     careerPath: 'Купця',
     disciplinePath: 'Лицаря',
     harmonyPath: 'Монаха',
+    statsHeadingStart: 'Налаштування',
+    statsHeadingEnd: 'базових характеристик',
+    freePoints: 'Вільні очки:',
+    resetStats: 'Скинути',
+    addPoint: 'додати очко',
+    removePoint: 'забрати очко',
+    strength: 'Сила',
+    agility: 'Спритність',
+    endurance: 'Витривалість',
+    intelligence: 'Інтелект',
+    charisma: 'Харизма',
+    wisdom: 'Мудрість',
+    selfDiscipline: 'Дисципліна',
+    mastery: 'Майстерність',
     back: 'Назад',
     coupleAlt: 'Середньовічна пара із соколом',
     forgotNotConnected: 'Відновлення пароля стане доступним після підключення авторизації.',
@@ -282,6 +312,12 @@ function App() {
   const [showBodyScreen, setShowBodyScreen] = useState(false)
   const [showGoalScreen, setShowGoalScreen] = useState(false)
   const [selectedGoal, setSelectedGoal] = useState<GoalId | null>(null)
+  // The base attributes follow in the same scene as the goal question.
+  const [showStatsScreen, setShowStatsScreen] = useState(false)
+  const [statPoints, setStatPoints] = useState<StatPoints>(NO_STAT_POINTS)
+  // True once the player has moved on from the goal question: the scene has
+  // opened, so the cards need not wait for the camera again.
+  const [sceneSettled, setSceneSettled] = useState(false)
   const [bodySliders, setBodySliders] = useState<BodySliderValues>(DEFAULT_BODY_SLIDERS)
   const appearance = useMemo(
     () => bodyAppearance(skinTone ?? DEFAULT_SKIN_TONE, hairColorId ?? 'blonde', eyeColorId ?? 'blueEyes', bodySliders),
@@ -430,12 +466,26 @@ function App() {
 
   function handleGoalBack() {
     setShowGoalScreen(false)
+    setSceneSettled(false)
     setNotice('')
   }
 
   function handleGoalSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!selectedGoal) return
+    setShowStatsScreen(true)
+    setSceneSettled(true)
+    setNotice('')
+  }
+
+  function handleStatsBack() {
+    setShowStatsScreen(false)
+    setNotice('')
+  }
+
+  function handleStatsSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (freeStatPoints(statPoints) > 0) return
     const audio = musicRef.current
     audio?.pause()
     if (audio) {
@@ -461,7 +511,7 @@ function App() {
       />
       <section
         ref={cardRef}
-        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showBodyScreen ? ' auth-card--body' : ''}${showGoalScreen ? ' auth-card--goal' : ''}`}
+        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showBodyScreen ? ' auth-card--body' : ''}${showGoalScreen ? ' auth-card--goal' : ''}${sceneSettled ? ' auth-card--settled' : ''}`}
         aria-labelledby={showBodyScreen ? 'body-screen-title' : showLookScreen ? 'look-screen-title' : showCharacterScreen ? 'character-screen-title' : showNameScreen ? 'name-screen-title' : 'brand-title'}
       >
         <img className="card-corner card-corner--top-left" src={cornerImage} alt="" aria-hidden="true" />
@@ -485,9 +535,13 @@ function App() {
           )}
 
           {showBodyScreen && selectedGender ? (
-            <form className="body-form" onSubmit={showGoalScreen ? handleGoalSubmit : handleBodySubmit}>
+            <form className="body-form" onSubmit={showStatsScreen ? handleStatsSubmit : showGoalScreen ? handleGoalSubmit : handleBodySubmit}>
               <h2 className={`character-heading${showGoalScreen ? ' goal-heading' : ''}`} id="body-screen-title">
-                {showGoalScreen ? (
+                {showStatsScreen ? (
+                  <Fragment key="stats">
+                    <span>{text.statsHeadingStart}</span> <span>{text.statsHeadingEnd}</span>
+                  </Fragment>
+                ) : showGoalScreen ? (
                   <>
                     <span>{text.goalStatement}</span> <span>{text.goalQuestion}</span>
                   </>
@@ -501,12 +555,21 @@ function App() {
                   fallback={<CharacterPortrait gender={selectedGender} />}
                   framing="fullBody"
                   closeUp={showGoalScreen}
+                  stepBack={showStatsScreen}
                   appearance={appearance}
                 />
                 {!showGoalScreen && <p className="body-stage__hint" aria-hidden="true">{text.turnHint}</p>}
               </div>
 
-              {showGoalScreen ? (
+              {showStatsScreen ? (
+                <StatsPanel
+                  points={statPoints}
+                  language={language}
+                  labels={text}
+                  onChange={(stat, change) => setStatPoints((points) => changeStat(points, stat, change))}
+                  onReset={() => setStatPoints(NO_STAT_POINTS)}
+                />
+              ) : showGoalScreen ? (
                 <div key="goals" className="goal-options" role="radiogroup" aria-labelledby="body-screen-title">
                   {GOALS.map((goal) => (
                     <label key={goal} className={`goal-option goal-option--${goal}`}>
@@ -555,13 +618,13 @@ function App() {
               <button
                 type="submit"
                 className="enter-button character-continue"
-                disabled={showGoalScreen && !selectedGoal}
+                disabled={showStatsScreen ? freeStatPoints(statPoints) > 0 : showGoalScreen && !selectedGoal}
               >
                 <span className="button-flourish" aria-hidden="true">✦</span>
                 <span>{text.continueJourney}</span>
                 <span className="button-flourish" aria-hidden="true">✦</span>
               </button>
-              <button type="button" className="text-link screen-back" onClick={showGoalScreen ? handleGoalBack : () => setShowBodyScreen(false)}>
+              <button type="button" className="text-link screen-back" onClick={showStatsScreen ? handleStatsBack : showGoalScreen ? handleGoalBack : () => setShowBodyScreen(false)}>
                 {text.back}
               </button>
             </form>

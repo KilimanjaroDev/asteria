@@ -23,6 +23,11 @@ type CharacterPortrait3DProps = {
    * this is turned off. The figure faces the camera and cannot be turned.
    */
   closeUp?: boolean
+  /**
+   * Close-up only: the camera steps back to show the head and shoulders,
+   * leaving the lower part of the view to a panel.
+   */
+  stepBack?: boolean
   /** Skin colour, height and body shape. Changes apply without reloading. */
   appearance?: BodyAppearance
 }
@@ -63,6 +68,9 @@ const FULL_BODY_FLOOR = 0.07
 const CLOSE_UP_WIDTH = 0.36
 /** Height of the head in the close-up, from the top (0) to the bottom (1). */
 const CLOSE_UP_HEAD_AT = 0.36
+/** The same two measures once the camera has stepped back. */
+const STEP_BACK_WIDTH = 0.91
+const STEP_BACK_HEAD_AT = 0.25
 /** Radians of turn per CSS pixel of horizontal drag. */
 const DRAG_TURN = 0.012
 /** How fast the figure turns to face the camera for the close-up (1/s). */
@@ -70,6 +78,8 @@ const TURN_BACK_RATE = 3
 
 /** Seconds the camera takes between the full figure and the face. */
 const CLOSE_UP_SECONDS = 2.8
+/** Seconds the camera takes between the face and the head and shoulders. */
+const STEP_BACK_SECONDS = 1.8
 /** Seconds a running random clip takes to fade when the close-up starts. */
 const CLOSE_UP_CLIP_FADE = 0.6
 
@@ -243,12 +253,14 @@ export function CharacterPortrait3D({
   partnerSide,
   framing = 'portrait',
   closeUp = false,
+  stepBack = false,
   appearance,
 }: CharacterPortrait3DProps) {
   const hostRef = useRef<HTMLSpanElement>(null)
   const [isReady, setIsReady] = useState(false)
   const appearanceRef = useRef(appearance)
   const closeUpRef = useRef(closeUp)
+  const stepBackRef = useRef(stepBack)
   /** Draws a frame now; set while the animation loop is not running. */
   const redrawRef = useRef<(() => void) | undefined>(undefined)
 
@@ -259,8 +271,9 @@ export function CharacterPortrait3D({
 
   useEffect(() => {
     closeUpRef.current = closeUp
+    stepBackRef.current = stepBack
     redrawRef.current?.()
-  }, [closeUp])
+  }, [closeUp, stepBack])
 
   useEffect(() => {
     const host = hostRef.current
@@ -323,13 +336,15 @@ export function CharacterPortrait3D({
       /**
        * Places the full-body camera between the whole figure (0) and the face
        * (1), which sits in the upper part to leave room for the answers.
+       * `back` moves the close end from the face (0) to the shoulders (1).
        */
-      function placeFullBodyCamera(amount: number, modelScale: number) {
+      function placeFullBodyCamera(amount: number, back: number, modelScale: number) {
         const closeCamera = headPosition.clone().multiplyScalar(modelScale).add(new THREE.Vector3(...HEAD_TO_CAMERA))
         const closeTarget = headPosition.clone().multiplyScalar(modelScale).add(new THREE.Vector3(...HEAD_TO_TARGET))
         const closeDirection = closeCamera.sub(closeTarget).normalize()
-        const closeHeight = CLOSE_UP_WIDTH / camera.aspect
-        closeTarget.y -= (0.5 - CLOSE_UP_HEAD_AT) * closeHeight
+        const closeWidth = CLOSE_UP_WIDTH * (STEP_BACK_WIDTH / CLOSE_UP_WIDTH) ** back
+        const closeHeight = closeWidth / camera.aspect
+        closeTarget.y -= (0.5 - THREE.MathUtils.lerp(CLOSE_UP_HEAD_AT, STEP_BACK_HEAD_AT, back)) * closeHeight
         // Shrink the visible height by a constant ratio, which reads as an even
         // approach, and move the aim with it, so the face slides steadily to
         // the middle instead of leaving the frame.
@@ -467,6 +482,8 @@ export function CharacterPortrait3D({
       let dragLastX = 0
       /** Progress of the camera from the full figure (0) to the face (1). */
       let closeUpProgress = 0
+      /** Progress of the camera from the face (0) to the shoulders (1). */
+      let stepBackProgress = 0
 
       mixer.addEventListener('finished', () => {
         clipPlaying = false
@@ -499,6 +516,8 @@ export function CharacterPortrait3D({
         }
         const closeUpStep = deltaSeconds / CLOSE_UP_SECONDS
         closeUpProgress = THREE.MathUtils.clamp(closeUpProgress + (isCloseUp ? closeUpStep : -closeUpStep), 0, 1)
+        const stepBackStep = deltaSeconds / STEP_BACK_SECONDS
+        stepBackProgress = THREE.MathUtils.clamp(stepBackProgress + (stepBackRef.current ? stepBackStep : -stepBackStep), 0, 1)
 
         if (!clipPlaying && !greeting.pending && time >= nextClipAt) startRandomClip()
 
@@ -540,7 +559,8 @@ export function CharacterPortrait3D({
         if (isFullBody) {
           // With reduced motion the camera cuts instead of gliding.
           const progress = prefersReducedMotion ? Number(closeUpRef.current) : closeUpProgress
-          placeFullBodyCamera(easeInOut(progress), modelScale)
+          const back = prefersReducedMotion ? Number(stepBackRef.current) : stepBackProgress
+          placeFullBodyCamera(easeInOut(progress), easeInOut(back), modelScale)
         }
         if (prefersReducedMotion && closeUpRef.current) turn = 0
         model.rotation.y = turn
