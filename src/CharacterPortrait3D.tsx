@@ -86,6 +86,8 @@ const STEP_BACK_WIDTH = 0.91
 const STEP_BACK_HEAD_AT = 0.25
 /** Radians of turn per CSS pixel of horizontal drag. */
 const DRAG_TURN = 0.012
+/** Radians the upper arms lift away from the heaviest body. */
+const ARM_SPREAD = 0.26
 /** How fast the figure turns to face the camera for the close-up (1/s). */
 const TURN_BACK_RATE = 3
 
@@ -428,6 +430,28 @@ export function CharacterPortrait3D({
 
       const lidGap = createLidGap(THREE, body)
 
+      // Upper arms, with the direction (about the depth axis) that lifts each one.
+      const arms = [
+        { bone: model.getObjectByName('upperarm_l'), lift: 1 },
+        { bone: model.getObjectByName('upperarm_r'), lift: -1 },
+      ].flatMap(({ bone, lift }) => (bone?.parent ? [{ bone, parent: bone.parent, lift, animated: bone.quaternion.clone() }] : []))
+      const modelTurn = new THREE.Quaternion()
+      const parentTurn = new THREE.Quaternion()
+      const armLift = new THREE.Quaternion()
+      const depthAxis = new THREE.Vector3(0, 0, 1)
+      /** Lifts the arms on top of the animated pose; the pose is kept in `animated`. */
+      function spreadArms(amount: number) {
+        model.updateMatrixWorld(true)
+        model.getWorldQuaternion(modelTurn).invert()
+        for (const { bone, parent, lift, animated } of arms) {
+          animated.copy(bone.quaternion)
+          // The lift is about the model's axis; bring it into the parent bone's space.
+          parent.getWorldQuaternion(parentTurn).premultiply(modelTurn)
+          armLift.setFromAxisAngle(depthAxis, lift * amount * ARM_SPREAD)
+          bone.quaternion.premultiply(parentTurn).premultiply(armLift).premultiply(parentTurn.invert())
+        }
+      }
+
       // The draft has no skin material yet.
       const skin = new THREE.MeshStandardMaterial({ color: SKIN_COLOR, roughness: 0.6 })
       body.material = skin
@@ -674,7 +698,10 @@ export function CharacterPortrait3D({
           }
         }
 
+        spreadArms(looks?.armSpread ?? 0)
         renderer.render(scene, camera)
+        // Like the blink, the lift must not be there when the mixer runs again.
+        for (const { bone, animated } of arms) bone.quaternion.copy(animated)
         for (const [index, value] of animated) bodyInfluences[index] = value
       }
 

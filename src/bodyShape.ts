@@ -17,7 +17,8 @@ export type BodySlider = {
 
 export const BODY_SLIDERS: readonly BodySlider[] = [
   { id: 'height', genders: ['woman', 'man'] },
-  { id: 'weight', up: 'body_weightUp', down: 'body_weightDown', genders: ['woman', 'man'] },
+  // The upper half goes on past weightUp: see heavyMorphs.
+  { id: 'weight', down: 'body_weightDown', genders: ['woman', 'man'] },
   { id: 'muscle', up: 'body_muscleUp', down: 'body_muscleDown', genders: ['woman', 'man'] },
   { id: 'shoulders', up: 'body_shouldersWide', down: 'body_shouldersNarrow', genders: ['woman', 'man'] },
   { id: 'waist', up: 'body_waistWide', down: 'body_waistNarrow', genders: ['woman', 'man'] },
@@ -74,6 +75,16 @@ export const EYE_COLORS = [
 ] as const
 export type EyeColorId = (typeof EYE_COLORS)[number]['id']
 
+/**
+ * Upper half of the weight slider, in three overlapping stages: plump, then
+ * fat (belly, chest, limbs, double chin), then the fat begins to hang. The
+ * far end is a person of about 125-150 kg.
+ */
+function heavyMorphs(weight: number) {
+  const stage = (from: number, to: number) => Math.min(Math.max((weight - from) / (to - from), 0), 1)
+  return { body_weightUp: stage(0, 0.4), body_fat: stage(0.25, 1), body_sag: stage(0.5, 1) }
+}
+
 /** What the 3D view needs to draw a body. */
 export type BodyAppearance = {
   skinColor: string
@@ -85,6 +96,8 @@ export type BodyAppearance = {
   eyeColor: string | null
   /** Uniform model scale, 1 is the default height. */
   scale: number
+  /** How far the arms make room for a wide body, 0 to 1. */
+  armSpread: number
   /** Shape key name to strength (0 to 1). */
   morphs: Record<string, number>
 }
@@ -105,9 +118,11 @@ export function bodyAppearance(
     if (slider.up) morphs[slider.up] = Math.max(value, 0) * (slider.upLimit ?? 1)
     if (slider.down) morphs[slider.down] = Math.max(-value, 0) * (slider.downLimit ?? 1)
   }
+  const heavy = heavyMorphs(values.weight)
+  Object.assign(morphs, heavy)
   const hairColor = HAIR_COLORS.find((hair) => hair.id === hairColorId)?.color ?? null
   const brows = HAIR_COLORS.find((hair) => hair.id === browColorId)
   const browColor = brows ? (brows.color ?? brows.swatch) : hairColor
   const eyeColor = EYE_COLORS.find((eyes) => eyes.id === eyeColorId)?.color ?? null
-  return { skinColor, hairColor, browColor, eyeColor, scale: 1 + values.height * HEIGHT_RANGE, morphs }
+  return { skinColor, hairColor, browColor, eyeColor, scale: 1 + values.height * HEIGHT_RANGE, armSpread: heavy.body_fat, morphs }
 }
