@@ -689,7 +689,7 @@ export function CharacterPortrait3D({
         const morphs = appearanceRef.current?.morphs
         if (morphs) shownMorphs = wobble.follow(morphs, deltaSeconds, !isFullBody)
 
-        evening?.update(deltaSeconds, camera)
+        evening?.update(deltaSeconds, camera, closeUpProgress)
         mixer.update(deltaSeconds)
       }
 

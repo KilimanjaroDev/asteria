@@ -1,5 +1,6 @@
 import type * as ThreeModule from 'three'
 import { createNightStars } from './nightStars'
+import { createTorch } from './torch'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 type Three = typeof ThreeModule
@@ -10,8 +11,11 @@ type Three = typeof ThreeModule
  * origin facing +Z, on the steps of a stone arch that is loaded separately.
  */
 export type EveningScene = {
-  /** Moves the stars on. Without it the sky stands still. */
-  update: (deltaSeconds: number, camera: ThreeModule.PerspectiveCamera) => void
+  /**
+   * Moves the stars and the torch on; without it they stand still. `closeUp`:
+   * how far the camera is from the full figure (0) to the face (1).
+   */
+  update: (deltaSeconds: number, camera: ThreeModule.PerspectiveCamera, closeUp: number) => void
   dispose: () => void
 }
 
@@ -178,6 +182,7 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene, arch?
   ground.receiveShadow = true
   scene.add(ground)
 
+  const torch = arch && keep(createTorch(THREE, scene))
   if (arch) {
     scene.add(arch)
     arch.traverse((object) => {
@@ -210,8 +215,8 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene, arch?
   )
   shadow.rotation.x = -Math.PI / 2
 
-  // Light: soft sky all round, a warm key, a cool edge from behind, and a
-  // low warm light from the right, where a torch will hang later.
+  // Light: soft sky all round, a warm key and a cool edge from behind. The
+  // torch adds its own.
   const keyLight = new THREE.DirectionalLight(0xffe6cf, 2.7)
   keyLight.position.set(-1.1, 2.2, 2.6)
   keyLight.castShadow = true
@@ -226,12 +231,13 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene, arch?
   keep(keyLight)
   const rimLight = new THREE.DirectionalLight(0xa9b4ff, 2.6)
   rimLight.position.set(-1.8, 2, -1.8)
-  const torchLight = new THREE.PointLight(0xff9a50, 6.5, 0, 1.6)
-  torchLight.position.set(1.15, 0.95, 0.85)
-  scene.add(new THREE.HemisphereLight(0xe6cdea, 0x9a6a50, 1.7), keyLight, rimLight, torchLight)
+  scene.add(new THREE.HemisphereLight(0xe6cdea, 0x9a6a50, 1.7), keyLight, rimLight)
 
   return {
-    update: stars.update,
+    update: (deltaSeconds, camera, closeUp) => {
+      stars.update(deltaSeconds, camera)
+      torch?.update(deltaSeconds, camera, closeUp)
+    },
     dispose: () => {
       for (const item of disposables) item.dispose()
     },

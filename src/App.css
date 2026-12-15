@@ -478,9 +478,11 @@
   margin-top: 0;
 }
 
-/* While the body is being shaped, the stone arch is the only frame. */
+/* Where the stone arch is in view, it is the only frame. */
 .auth-card--build::before,
-.auth-card--build .card-corner {
+.auth-card--build .card-corner,
+.auth-card--stats::before,
+.auth-card--stats .card-corner {
   display: none;
 }
 
