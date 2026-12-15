@@ -519,9 +519,12 @@ function App() {
                       />
                       <PathEmblem goal={goal} />
                       <span className="goal-option__path">
-                        <small>{text.pathOf}</small> {text[`${goal}Path`]}
+                        <small>{text.pathOf}</small>{' '}
+                        <span className="goal-option__name" lang={language}>{text[`${goal}Path`]}</span>
                       </span>
-                      <span className="goal-option__goal">{text[goal]}</span>
+                      <span className="goal-option__goal">
+                        <span>{text[goal]}</span>
+                      </span>
                     </label>
                   ))}
                 </div>

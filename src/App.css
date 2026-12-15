@@ -6,6 +6,14 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: 'Ruslan Display';
+  src: url('/fonts/RuslanDisplay.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
 .page-shell {
   min-height: 100svh;
   width: min(100%, 486px);
@@ -538,8 +546,8 @@
 
   position: relative;
   display: grid;
-  min-height: 116px;
-  align-content: start;
+  height: 122px;
+  align-content: center;
   justify-items: center;
   gap: 3px;
   padding: 8px 3px 6px;
@@ -554,7 +562,11 @@
   cursor: pointer;
   line-height: 1.15;
   text-align: center;
-  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  transition:
+    scale 320ms cubic-bezier(0.3, 1.4, 0.5, 1),
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    border-color 180ms ease;
   animation: goal-in 600ms ease-out 2000ms backwards;
 }
 
@@ -590,9 +602,25 @@
   stroke-width: 1.8;
 }
 
-.goal-option__path {
+.goal-option__name {
+  display: block;
   font-size: 14px;
   font-weight: 700;
+}
+
+/* The wordmark font has no Cyrillic letters, so Ukrainian names use another. */
+.goal-option__name:lang(uk) {
+  font-family: 'Ruslan Display', Georgia, serif;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.goal-option__name:lang(en) {
+  font-family: 'Chomsky', Georgia, serif;
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 1;
 }
 
 .goal-option__path small {
@@ -603,9 +631,24 @@
   font-weight: 400;
 }
 
+/* Opens only on the chosen card; the card itself keeps its height. */
 .goal-option__goal {
+  display: grid;
+  grid-template-rows: 0fr;
   color: #5f4633;
   font-size: 11px;
+  opacity: 0;
+  transition: grid-template-rows 240ms ease, opacity 240ms ease;
+}
+
+.goal-option__goal > span {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.goal-option:has(input:checked) .goal-option__goal {
+  grid-template-rows: 1fr;
+  opacity: 1;
 }
 
 .goal-option:hover {
@@ -629,8 +672,23 @@
     inset 0 0 0 4px var(--path-color),
     0 0 0 1px #ffe2a0,
     0 0 18px 3px rgba(255, 190, 96, 0.75);
-  transform: translateY(-4px);
 }
+
+/* Once a path is chosen, its card grows and the others step back. */
+.goal-options:has(input:checked) .goal-option {
+  scale: 0.9;
+}
+
+.goal-options .goal-option:has(input:checked) {
+  z-index: 1;
+  scale: 1.28;
+  transform: none;
+}
+
+/* Grow mostly inwards, so the card stays on the screen and off the button. */
+.goal-option:has(input:checked):nth-child(3n + 1) { transform-origin: 28% 65%; }
+.goal-option:has(input:checked):nth-child(3n + 2) { transform-origin: 50% 65%; }
+.goal-option:has(input:checked):nth-child(3n) { transform-origin: 72% 65%; }
 
 .goal-option:has(input:focus-visible) {
   outline: 2px solid #fff0d2;
@@ -1185,8 +1243,16 @@
 }
 
 @media (max-width: 360px) {
-  .goal-option__path {
+  .goal-option__name {
     font-size: 13px;
+  }
+
+  .goal-option__name:lang(en) {
+    font-size: 19px;
+  }
+
+  .goal-option__name:lang(uk) {
+    font-size: 12px;
   }
 
   .auth-card {
