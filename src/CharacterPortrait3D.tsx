@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Mesh } from 'three'
 import type { BodyAppearance, BodySliderId } from './bodyShape'
-import { createEveningScene } from './eveningScene'
+import { createEveningScene, loadArch } from './eveningScene'
 import { createShaper } from './shapedMesh'
 import { createWobble } from './wobble'
 
@@ -84,8 +84,8 @@ const FULL_BODY_ROOM = 1.07 * 1.03
  */
 const FULL_BODY_TOP = 96
 const FULL_BODY_BOTTOM = 222
-/** Metres across that the widest body needs with its arms. */
-const FULL_BODY_WIDTH = 1.22
+/** Metres across that the view shows: the widest body, between the columns of the arch. */
+const FULL_BODY_WIDTH = 1.66
 /**
  * Parts the camera moves in on: their height as a share of the figure, and the
  * share of the full view that stays visible. The others show the whole figure.
@@ -108,7 +108,7 @@ const CLOSE_UP_WIDTH = 0.36
 /** Height of the head in the close-up, from the top (0) to the bottom (1). */
 const CLOSE_UP_HEAD_AT = 0.36
 /** The same two measures once the camera has stepped back. */
-const STEP_BACK_WIDTH = 0.91
+const STEP_BACK_WIDTH = 1.28
 const STEP_BACK_HEAD_AT = 0.25
 /** Radians of turn per CSS pixel of horizontal drag. */
 const DRAG_TURN = 0.012
@@ -378,13 +378,14 @@ export function CharacterPortrait3D({
         scene.add(keyLight, rimLight)
       }
 
-      const gltf = await new GLTFLoader().loadAsync(modelUrl)
+      const loader = new GLTFLoader()
+      const [gltf, arch] = await Promise.all([loader.loadAsync(modelUrl), isFullBody ? loadArch(loader) : undefined])
       if (disposed) {
         renderer.dispose()
         return
       }
 
-      const evening = isFullBody ? createEveningScene(THREE, scene) : undefined
+      const evening = isFullBody ? createEveningScene(THREE, scene, arch) : undefined
       const model = gltf.scene
       scene.add(model)
 
@@ -503,6 +504,12 @@ export function CharacterPortrait3D({
       // The draft has no skin material yet.
       const skin = new THREE.MeshStandardMaterial({ color: SKIN_COLOR, roughness: 0.6 })
       body.material = skin
+      if (isFullBody) {
+        renderer.shadowMap.enabled = true
+        renderer.shadowMap.type = THREE.PCFShadowMap
+        // The shadow falls on the stones only: on bare skin it looks like a bruise.
+        body.castShadow = true
+      }
       let skinColor = SKIN_COLOR
 
       // Hair cards overlap, so sorted alpha blending flickers. Cut them out

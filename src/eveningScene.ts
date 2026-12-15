@@ -1,17 +1,24 @@
 import type * as ThreeModule from 'three'
+import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 type Three = typeof ThreeModule
 
 /**
  * The fairy-tale evening around the full-height figure: a sunset sky over
- * wooded hills and a meadow. Everything is painted in code, so it
- * needs no image files. The figure stands on the origin facing +Z.
+ * wooded hills and a meadow, all painted in code. The figure stands on the
+ * origin facing +Z, on the steps of a stone arch that is loaded separately.
  */
 export type EveningScene = {
   dispose: () => void
 }
 
 const STAR_COUNT = 160
+/** The arch with its steps; its floor is at height 0. */
+const ARCH_URL = '/models/scene/arch.glb'
+/** Brightens the stone, whose photo is darker than the painted evening. */
+const ARCH_BRIGHTNESS = 1.4
+/** Metres from the floor of the arch down to the grass. */
+const GRASS_DEPTH = 0.23
 
 /** Repeatable random numbers, so the landscape looks the same every time. */
 function createRandom(seed: number) {
@@ -115,7 +122,17 @@ function paintGlow(context: CanvasRenderingContext2D, stops: readonly (readonly 
   context.fillRect(0, 0, half * 2, half * 2)
 }
 
-export function createEveningScene(THREE: Three, scene: ThreeModule.Scene): EveningScene {
+/** The arch model, or undefined if it cannot be loaded: the figure then stands on the grass. */
+export async function loadArch(loader: GLTFLoader) {
+  try {
+    return (await loader.loadAsync(ARCH_URL)).scene
+  } catch (error) {
+    console.warn('The stone arch could not be loaded.', error)
+    return undefined
+  }
+}
+
+export function createEveningScene(THREE: Three, scene: ThreeModule.Scene, arch?: ThreeModule.Group): EveningScene {
   const disposables: { dispose: () => void }[] = []
   function keep<T extends { dispose: () => void }>(item: T) {
     disposables.push(item)
@@ -209,7 +226,7 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene): Even
   )
 
   // The meadow fades into the evening haze.
-  scene.fog = new THREE.Fog(0x3f4163, 6, 19)
+  scene.fog = new THREE.Fog(0x3f4163, 9, 24)
   const grass = textureOf(paint(512, 512, paintGrass))
   grass.wrapS = THREE.RepeatWrapping
   grass.wrapT = THREE.RepeatWrapping
@@ -220,8 +237,26 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene): Even
     keep(new THREE.MeshStandardMaterial({ map: grass, roughness: 1 })),
   )
   ground.rotation.x = -Math.PI / 2
-  ground.position.z = -5
+  ground.position.set(0, arch ? -GRASS_DEPTH : 0, -5)
+  ground.receiveShadow = true
   scene.add(ground)
+
+  if (arch) {
+    scene.add(arch)
+    arch.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return
+      object.castShadow = true
+      object.receiveShadow = true
+      keep(object.geometry)
+      const material = keep(object.material as ThreeModule.MeshStandardMaterial)
+      material.color.setScalar(ARCH_BRIGHTNESS)
+      for (const texture of [material.map, material.normalMap]) {
+        if (!texture) continue
+        texture.anisotropy = 8
+        keep(texture)
+      }
+    })
+  }
 
   // Soft shadow under the feet.
   const shadow = addPicture(
@@ -242,6 +277,16 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene): Even
   // low warm light from the right, where a torch will hang later.
   const keyLight = new THREE.DirectionalLight(0xffe6cf, 2.7)
   keyLight.position.set(-1.1, 2.2, 2.6)
+  keyLight.castShadow = true
+  keyLight.shadow.mapSize.set(1024, 1024)
+  keyLight.shadow.radius = 4
+  keyLight.shadow.bias = -0.0005
+  keyLight.shadow.normalBias = 0.02
+  keyLight.target.position.set(0, 1.2, 0)
+  keyLight.position.add(keyLight.target.position)
+  scene.add(keyLight.target)
+  Object.assign(keyLight.shadow.camera, { left: -1.9, right: 1.9, top: 1.9, bottom: -1.9, near: 0.5, far: 7 })
+  keep(keyLight)
   const rimLight = new THREE.DirectionalLight(0xa9b4ff, 2.6)
   rimLight.position.set(-1.8, 2, -1.8)
   const torchLight = new THREE.PointLight(0xff9a50, 6.5, 0, 1.6)
