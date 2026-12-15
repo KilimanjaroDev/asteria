@@ -373,8 +373,7 @@
   overflow: hidden;
   border: 2px solid #a87d45;
   background:
-    radial-gradient(ellipse at 50% 92%, rgba(89, 58, 35, 0.22), transparent 38%),
-    radial-gradient(ellipse at 50% 35%, #fbf1dc, #ead6b0 78%);
+    linear-gradient(to bottom, #5a4688, #d27a90 45%, #f9b482 60%, #5c5a48 62%);
 }
 
 .body-stage .character-portrait__art {
@@ -388,7 +387,8 @@
   right: 0;
   left: 0;
   margin: 0;
-  color: rgba(62, 42, 32, 0.7);
+  color: #fff0d2;
+  text-shadow: 0 1px 3px rgba(37, 22, 42, 0.8);
   font-size: 11px;
   font-style: italic;
   text-align: center;
@@ -403,6 +403,238 @@
 
 .character-portrait-3d--full-body:active {
   cursor: grabbing;
+}
+
+.character-portrait-3d--close-up,
+.character-portrait-3d--close-up:active {
+  cursor: default;
+}
+
+/*
+ * Goal screen: the framed scene opens up to the whole card while the camera
+ * glides to the face. The question and the path cards lie over it.
+ */
+.auth-card--goal {
+  --goal-ink: #fff0d2;
+
+  background: #3a2f55;
+}
+
+.auth-card--goal::before {
+  z-index: 1;
+  border-color: rgba(244, 211, 148, 0.5);
+}
+
+.auth-card--goal .card-corner {
+  filter: invert(1) sepia(1) saturate(1.6) brightness(1.05);
+  opacity: 0.8;
+}
+
+.auth-card--goal .body-form {
+  flex: 1;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+
+.auth-card--goal .body-stage {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border: 0;
+  animation: stage-open 1900ms cubic-bezier(0.6, 0, 0.25, 1);
+}
+
+@keyframes stage-open {
+  from {
+    top: var(--stage-top);
+    left: var(--stage-left);
+    width: var(--stage-width);
+    height: var(--stage-height);
+  }
+}
+
+/* Darker edges draw the eye to the face and carry the text. */
+.auth-card--goal .body-stage::after {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgba(37, 25, 58, 0.72), transparent 24%),
+    linear-gradient(to top, rgba(37, 22, 42, 0.94) 12%, rgba(37, 22, 42, 0.7) 42%, transparent 60%),
+    radial-gradient(ellipse at 50% 36%, transparent 45%, rgba(37, 22, 42, 0.5) 100%);
+  content: '';
+  pointer-events: none;
+  animation: goal-fade 2400ms ease-in-out;
+}
+
+@keyframes goal-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.auth-card--goal .goal-heading,
+.auth-card--goal .goal-options,
+.auth-card--goal .character-continue,
+.auth-card--goal .screen-back,
+.auth-card--goal .prototype-notice {
+  position: relative;
+  z-index: 2;
+}
+
+.auth-card--goal .character-continue,
+.auth-card--goal .screen-back {
+  animation: goal-in 600ms ease-out 2500ms backwards;
+}
+
+.auth-card--goal .screen-back,
+.auth-card--goal .prototype-notice {
+  color: var(--goal-ink);
+}
+
+.auth-card--goal .prototype-notice {
+  min-height: 0;
+  margin-top: 0;
+}
+
+.goal-heading {
+  padding-inline: 32px;
+  color: var(--goal-ink);
+  text-shadow: 0 1px 2px rgba(37, 22, 42, 0.9), 0 0 16px rgba(37, 22, 42, 0.7);
+  text-wrap: balance;
+}
+
+.goal-heading > span {
+  display: block;
+  animation: goal-in 700ms ease-out 900ms backwards;
+}
+
+.goal-heading > span:last-child {
+  color: #ffd585;
+  animation-delay: 1600ms;
+}
+
+@keyframes goal-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    visibility: hidden;
+  }
+}
+
+.goal-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-self: end;
+  gap: 8px;
+  /* Keeps the cards below the face when the card is low. */
+  margin-top: 290px;
+}
+
+.goal-option {
+  --path-color: #7a5aa6;
+
+  position: relative;
+  display: grid;
+  min-height: 116px;
+  align-content: start;
+  justify-items: center;
+  gap: 3px;
+  padding: 8px 3px 6px;
+  border: 1.5px solid #c99b52;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #fff6e0, #ecd6ab);
+  box-shadow:
+    inset 0 0 0 2px #fff6e0,
+    inset 0 0 0 3px rgba(168, 125, 69, 0.45),
+    0 4px 10px rgba(24, 12, 30, 0.45);
+  color: #3e2a20;
+  cursor: pointer;
+  line-height: 1.15;
+  text-align: center;
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  animation: goal-in 600ms ease-out 2000ms backwards;
+}
+
+.goal-option:nth-child(2) { animation-delay: 2100ms; }
+.goal-option:nth-child(3) { animation-delay: 2200ms; }
+.goal-option:nth-child(4) { animation-delay: 2300ms; }
+.goal-option:nth-child(5) { animation-delay: 2400ms; }
+.goal-option:nth-child(6) { animation-delay: 2500ms; }
+
+.goal-option--selfGrowth { --path-color: #2f7f7a; }
+.goal-option--fitness { --path-color: #a33a2c; }
+.goal-option--knowledge { --path-color: #3a5c9e; }
+.goal-option--career { --path-color: #a06a14; }
+.goal-option--discipline { --path-color: #56617a; }
+.goal-option--harmony { --path-color: #7a4f9a; }
+
+.path-emblem {
+  width: 40px;
+  height: 46px;
+}
+
+.path-emblem__shield {
+  fill: var(--path-color);
+  stroke: #c99b52;
+  stroke-width: 2;
+}
+
+.path-emblem__sign {
+  fill: none;
+  stroke: #ffe9b8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.goal-option__path {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.goal-option__path small {
+  display: block;
+  color: #6f5133;
+  font-size: 11px;
+  font-style: italic;
+  font-weight: 400;
+}
+
+.goal-option__goal {
+  color: #5f4633;
+  font-size: 11px;
+}
+
+.goal-option:hover {
+  transform: translateY(-2px);
+}
+
+.goal-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.goal-option:has(input:checked) {
+  border-color: #ffe2a0;
+  box-shadow:
+    inset 0 0 0 2px #fff6e0,
+    inset 0 0 0 4px var(--path-color),
+    0 0 0 1px #ffe2a0,
+    0 0 18px 3px rgba(255, 190, 96, 0.75);
+  transform: translateY(-4px);
+}
+
+.goal-option:has(input:focus-visible) {
+  outline: 2px solid #fff0d2;
+  outline-offset: 3px;
 }
 
 .body-group {
@@ -953,6 +1185,10 @@
 }
 
 @media (max-width: 360px) {
+  .goal-option__path {
+    font-size: 13px;
+  }
+
   .auth-card {
     padding-right: 20px;
     padding-left: 20px;
@@ -1006,7 +1242,13 @@
   .couple-art,
   .character-stage__art,
   .look-step,
-  .look-portrait {
+  .look-portrait,
+  .goal-heading > span,
+  .goal-option,
+  .auth-card--goal .body-stage,
+  .auth-card--goal .body-stage::after,
+  .auth-card--goal .character-continue,
+  .auth-card--goal .screen-back {
     animation: none;
   }
 

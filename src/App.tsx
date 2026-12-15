@@ -1,9 +1,11 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import cornerImage from '../img/corner.png'
 import coupleImage from '../img/couple_1.jpeg'
 import characterArtImage from '../img/couple_3.jpeg'
 import backgroundMusic from '../sounds/main_1.mp3'
 import { CharacterPortrait3D } from './CharacterPortrait3D'
+import { PathEmblem } from './PathEmblem'
+import { GOALS, type GoalId } from './goals'
 import {
   BODY_SLIDERS,
   DEFAULT_BODY_SLIDERS,
@@ -93,6 +95,21 @@ const translations = {
     hips: 'Hips',
     breast: 'Bust',
     resetBody: 'Reset',
+    goalStatement: 'Every traveller has a purpose.',
+    goalQuestion: 'What is yours?',
+    selfGrowth: 'Personal growth',
+    fitness: 'Physical fitness',
+    knowledge: 'Knowledge and intellect',
+    career: 'Career and wealth',
+    discipline: 'Discipline',
+    harmony: 'Inner harmony',
+    pathOf: 'Path of the',
+    selfGrowthPath: 'Seeker',
+    fitnessPath: 'Warrior',
+    knowledgePath: 'Sage',
+    careerPath: 'Merchant',
+    disciplinePath: 'Knight',
+    harmonyPath: 'Monk',
     back: 'Back',
     coupleAlt: 'A medieval couple with a falcon',
     forgotNotConnected: 'Password recovery will be available when authentication is connected.',
@@ -163,6 +180,21 @@ const translations = {
     hips: 'Стегна',
     breast: 'Груди',
     resetBody: 'Скинути',
+    goalStatement: 'Кожен мандрівник має свою мету.',
+    goalQuestion: 'Яка твоя?',
+    selfGrowth: 'Саморозвиток',
+    fitness: 'Фізична форма',
+    knowledge: 'Знання та інтелект',
+    career: 'Кар’єра та багатство',
+    discipline: 'Дисципліна',
+    harmony: 'Внутрішня гармонія',
+    pathOf: 'Шлях',
+    selfGrowthPath: 'Шукача',
+    fitnessPath: 'Воїна',
+    knowledgePath: 'Мудреця',
+    careerPath: 'Купця',
+    disciplinePath: 'Лицаря',
+    harmonyPath: 'Монаха',
     back: 'Назад',
     coupleAlt: 'Середньовічна пара із соколом',
     forgotNotConnected: 'Відновлення пароля стане доступним після підключення авторизації.',
@@ -240,13 +272,16 @@ function App() {
   const [showNameScreen, setShowNameScreen] = useState(false)
   const [showCharacterScreen, setShowCharacterScreen] = useState(false)
   // Character creation: gender screen, then the appearance screen (skin tone,
-  // hair colour, eye colour, one after another), then the body screen.
+  // hair colour, eye colour, one after another), then the body screen. The goal question
+  // keeps the body screen's 3D view, so its camera can glide to the face.
   const [selectedGender, setSelectedGender] = useState<Gender | null>(null)
   const [skinTone, setSkinTone] = useState<string | null>(null)
   const [hairColorId, setHairColorId] = useState<HairColorId | null>(null)
   const [eyeColorId, setEyeColorId] = useState<EyeColorId | null>(null)
   const [showLookScreen, setShowLookScreen] = useState(false)
   const [showBodyScreen, setShowBodyScreen] = useState(false)
+  const [showGoalScreen, setShowGoalScreen] = useState(false)
+  const [selectedGoal, setSelectedGoal] = useState<GoalId | null>(null)
   const [bodySliders, setBodySliders] = useState<BodySliderValues>(DEFAULT_BODY_SLIDERS)
   const appearance = useMemo(
     () => bodyAppearance(skinTone ?? DEFAULT_SKIN_TONE, hairColorId ?? 'blonde', eyeColorId ?? 'blueEyes', bodySliders),
@@ -258,6 +293,15 @@ function App() {
   const musicRef = useRef<HTMLAudioElement>(null)
   const language: Language = navigator.language.toLowerCase().startsWith('uk') ? 'uk' : 'en'
   const text = translations[language]
+
+  // Where the framed scene was when it starts to open up to the whole card.
+  const cardRef = useRef<HTMLElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const [stageStart, setStageStart] = useState<CSSProperties>()
+
+  useLayoutEffect(() => {
+    if (showGoalScreen) window.scrollTo(0, 0)
+  }, [showGoalScreen])
 
   function showPrototypeMessage(message: string) {
     setNotice(message)
@@ -369,6 +413,29 @@ function App() {
 
   function handleBodySubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const card = cardRef.current?.getBoundingClientRect()
+    const stage = stageRef.current?.getBoundingClientRect()
+    if (card && stage) {
+      setStageStart({
+        // The page jumps to the top: start where the scene is on screen now.
+        '--stage-top': `${stage.top - card.top - window.scrollY}px`,
+        '--stage-left': `${stage.left - card.left}px`,
+        '--stage-width': `${stage.width}px`,
+        '--stage-height': `${stage.height}px`,
+      } as CSSProperties)
+    }
+    setShowGoalScreen(true)
+    setNotice('')
+  }
+
+  function handleGoalBack() {
+    setShowGoalScreen(false)
+    setNotice('')
+  }
+
+  function handleGoalSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selectedGoal) return
     const audio = musicRef.current
     audio?.pause()
     if (audio) {
@@ -393,7 +460,8 @@ function App() {
         src={backgroundMusic}
       />
       <section
-        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showBodyScreen ? ' auth-card--body' : ''}`}
+        ref={cardRef}
+        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showBodyScreen ? ' auth-card--body' : ''}${showGoalScreen ? ' auth-card--goal' : ''}`}
         aria-labelledby={showBodyScreen ? 'body-screen-title' : showLookScreen ? 'look-screen-title' : showCharacterScreen ? 'character-screen-title' : showNameScreen ? 'name-screen-title' : 'brand-title'}
       >
         <img className="card-corner card-corner--top-left" src={cornerImage} alt="" aria-hidden="true" />
@@ -417,48 +485,80 @@ function App() {
           )}
 
           {showBodyScreen && selectedGender ? (
-            <form className="body-form" onSubmit={handleBodySubmit}>
-              <h2 className="character-heading" id="body-screen-title">
-                {text.bodyHeading}
+            <form className="body-form" onSubmit={showGoalScreen ? handleGoalSubmit : handleBodySubmit}>
+              <h2 className={`character-heading${showGoalScreen ? ' goal-heading' : ''}`} id="body-screen-title">
+                {showGoalScreen ? (
+                  <>
+                    <span>{text.goalStatement}</span> <span>{text.goalQuestion}</span>
+                  </>
+                ) : (
+                  text.bodyHeading
+                )}
               </h2>
-              <div className="body-stage">
+              <div ref={stageRef} className="body-stage" style={showGoalScreen ? stageStart : undefined}>
                 <CharacterPortrait3D
                   modelUrl={CHARACTER_MODEL_URLS[selectedGender]}
                   fallback={<CharacterPortrait gender={selectedGender} />}
                   framing="fullBody"
+                  closeUp={showGoalScreen}
                   appearance={appearance}
                 />
-                <p className="body-stage__hint" aria-hidden="true">{text.turnHint}</p>
+                {!showGoalScreen && <p className="body-stage__hint" aria-hidden="true">{text.turnHint}</p>}
               </div>
 
-              <fieldset className="body-group">
-                <legend className="body-group__title">{text.bodyBuild}</legend>
-                <div className="body-sliders">
-                  {BODY_SLIDERS.filter((slider) => slider.genders.includes(selectedGender)).map((slider) => (
-                    <label key={slider.id} className="body-slider">
-                      <span className="body-slider__label">{text[slider.id]}</span>
+              {showGoalScreen ? (
+                <div key="goals" className="goal-options" role="radiogroup" aria-labelledby="body-screen-title">
+                  {GOALS.map((goal) => (
+                    <label key={goal} className={`goal-option goal-option--${goal}`}>
                       <input
-                        type="range"
-                        min={-1}
-                        max={1}
-                        step={0.05}
-                        value={bodySliders[slider.id]}
-                        onChange={(event) => handleBodySliderChange(slider.id, Number(event.target.value))}
+                        type="radio"
+                        name="goal"
+                        value={goal}
+                        checked={selectedGoal === goal}
+                        onChange={() => setSelectedGoal(goal)}
                       />
+                      <PathEmblem goal={goal} />
+                      <span className="goal-option__path">
+                        <small>{text.pathOf}</small> {text[`${goal}Path`]}
+                      </span>
+                      <span className="goal-option__goal">{text[goal]}</span>
                     </label>
                   ))}
                 </div>
-                <button type="button" className="text-link body-reset" onClick={handleBodyReset}>
-                  {text.resetBody}
-                </button>
-              </fieldset>
+              ) : (
+                <fieldset key="build" className="body-group">
+                  <legend className="body-group__title">{text.bodyBuild}</legend>
+                  <div className="body-sliders">
+                    {BODY_SLIDERS.filter((slider) => slider.genders.includes(selectedGender)).map((slider) => (
+                      <label key={slider.id} className="body-slider">
+                        <span className="body-slider__label">{text[slider.id]}</span>
+                        <input
+                          type="range"
+                          min={-1}
+                          max={1}
+                          step={0.05}
+                          value={bodySliders[slider.id]}
+                          onChange={(event) => handleBodySliderChange(slider.id, Number(event.target.value))}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <button type="button" className="text-link body-reset" onClick={handleBodyReset}>
+                    {text.resetBody}
+                  </button>
+                </fieldset>
+              )}
 
-              <button type="submit" className="enter-button character-continue">
+              <button
+                type="submit"
+                className="enter-button character-continue"
+                disabled={showGoalScreen && !selectedGoal}
+              >
                 <span className="button-flourish" aria-hidden="true">✦</span>
                 <span>{text.continueJourney}</span>
                 <span className="button-flourish" aria-hidden="true">✦</span>
               </button>
-              <button type="button" className="text-link screen-back" onClick={() => setShowBodyScreen(false)}>
+              <button type="button" className="text-link screen-back" onClick={showGoalScreen ? handleGoalBack : () => setShowBodyScreen(false)}>
                 {text.back}
               </button>
             </form>

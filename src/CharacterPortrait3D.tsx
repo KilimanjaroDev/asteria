@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { BodyAppearance } from './bodyShape'
+import { createEveningScene } from './eveningScene'
 
 type ScreenSide = 'left' | 'right'
 
@@ -17,6 +18,11 @@ type CharacterPortrait3DProps = {
    * player can turn with a swipe.
    */
   framing?: 'portrait' | 'fullBody'
+  /**
+   * Full-body view only: the camera glides in to the face, and back out when
+   * this is turned off. The figure faces the camera and cannot be turned.
+   */
+  closeUp?: boolean
   /** Skin colour, height and body shape. Changes apply without reloading. */
   appearance?: BodyAppearance
 }
@@ -50,11 +56,22 @@ const HEAD_BONE = 'head'
  */
 const FULL_BODY_FOV = 22
 /** Tallest model scale the view leaves room for, plus a margin. */
-const FULL_BODY_ROOM = 1.07 * 1.08
+const FULL_BODY_ROOM = 1.07 * 1.11
+/** Metres of ground shown below the feet. */
+const FULL_BODY_FLOOR = 0.07
+/** Metres across the close-up, whatever the shape of the view. */
+const CLOSE_UP_WIDTH = 0.36
+/** Height of the head in the close-up, from the top (0) to the bottom (1). */
+const CLOSE_UP_HEAD_AT = 0.36
 /** Radians of turn per CSS pixel of horizontal drag. */
 const DRAG_TURN = 0.012
 /** How fast a released figure turns back to face the camera (1/s). */
 const TURN_BACK_RATE = 3
+
+/** Seconds the camera takes between the full figure and the face. */
+const CLOSE_UP_SECONDS = 2.8
+/** Seconds a running random clip takes to fade when the close-up starts. */
+const CLOSE_UP_CLIP_FADE = 0.6
 
 const SKIN_COLOR = '#e2b08c'
 
@@ -208,6 +225,11 @@ function readTextureStats(texture: { image?: unknown } | null, kind: 'hair' | 'e
   return { mean: mean > 0 ? mean : fallback.mean, iris: { u, v, radius } }
 }
 
+/** Slow start, slow end (0 to 1). */
+function easeInOut(value: number) {
+  return value * value * value * (value * (value * 6 - 15) + 10)
+}
+
 function blinkAmount(elapsed: number) {
   if (elapsed < 0) return 0
   if (elapsed < BLINK_CLOSE) return elapsed / BLINK_CLOSE
@@ -220,11 +242,13 @@ export function CharacterPortrait3D({
   fallback,
   partnerSide,
   framing = 'portrait',
+  closeUp = false,
   appearance,
 }: CharacterPortrait3DProps) {
   const hostRef = useRef<HTMLSpanElement>(null)
   const [isReady, setIsReady] = useState(false)
   const appearanceRef = useRef(appearance)
+  const closeUpRef = useRef(closeUp)
   /** Draws a frame now; set while the animation loop is not running. */
   const redrawRef = useRef<(() => void) | undefined>(undefined)
 
@@ -232,6 +256,11 @@ export function CharacterPortrait3D({
     appearanceRef.current = appearance
     redrawRef.current?.()
   }, [appearance])
+
+  useEffect(() => {
+    closeUpRef.current = closeUp
+    redrawRef.current?.()
+  }, [closeUp])
 
   useEffect(() => {
     const host = hostRef.current
@@ -255,14 +284,17 @@ export function CharacterPortrait3D({
 
       const isFullBody = framing === 'fullBody'
       const scene = new THREE.Scene()
-      const camera = new THREE.PerspectiveCamera(isFullBody ? FULL_BODY_FOV : CAMERA_FOV, 3 / 4, 0.1, 20)
+      const camera = new THREE.PerspectiveCamera(isFullBody ? FULL_BODY_FOV : CAMERA_FOV, 3 / 4, 0.1, 100)
 
-      scene.add(new THREE.HemisphereLight(0xfff4e6, 0x6b4a3a, 1.3))
-      const keyLight = new THREE.DirectionalLight(0xffffff, 2.2)
-      keyLight.position.set(1.2, 2.2, 2.5)
-      const rimLight = new THREE.DirectionalLight(0xffd9b0, 1.1)
-      rimLight.position.set(-1.5, 1.8, -1)
-      scene.add(keyLight, rimLight)
+      // The full figure stands in the evening landscape, which has its own light.
+      if (!isFullBody) {
+        scene.add(new THREE.HemisphereLight(0xfff4e6, 0x6b4a3a, 1.3))
+        const keyLight = new THREE.DirectionalLight(0xffffff, 2.2)
+        keyLight.position.set(1.2, 2.2, 2.5)
+        const rimLight = new THREE.DirectionalLight(0xffd9b0, 1.1)
+        rimLight.position.set(-1.5, 1.8, -1)
+        scene.add(keyLight, rimLight)
+      }
 
       const gltf = await new GLTFLoader().loadAsync(modelUrl)
       if (disposed) {
@@ -270,22 +302,46 @@ export function CharacterPortrait3D({
         return
       }
 
+      const evening = isFullBody ? createEveningScene(THREE, scene) : undefined
       const model = gltf.scene
       scene.add(model)
 
       model.updateMatrixWorld(true)
+      const head = model.getObjectByName(HEAD_BONE)
+      if (!head) throw new Error(`Model has no "${HEAD_BONE}" bone`)
+      // Taken in the rest pose, so the camera does not sway with the head.
+      const headPosition = head.getWorldPosition(new THREE.Vector3())
+      let fullViewHeight = 0
       if (isFullBody) {
         // The model stands on the origin facing +Z; scaling keeps the feet down.
-        const viewHeight = new THREE.Box3().setFromObject(model).max.y * FULL_BODY_ROOM
-        const distance = viewHeight / 2 / Math.tan(THREE.MathUtils.degToRad(FULL_BODY_FOV / 2))
-        camera.position.set(0, viewHeight / 2, distance)
-        camera.lookAt(0, viewHeight / 2, 0)
+        fullViewHeight = new THREE.Box3().setFromObject(model).max.y * FULL_BODY_ROOM
       } else {
-        const head = model.getObjectByName(HEAD_BONE)
-        if (!head) throw new Error(`Model has no "${HEAD_BONE}" bone`)
-        const headPosition = head.getWorldPosition(new THREE.Vector3())
         camera.position.copy(headPosition).add(new THREE.Vector3(...HEAD_TO_CAMERA))
         camera.lookAt(headPosition.clone().add(new THREE.Vector3(...HEAD_TO_TARGET)))
+      }
+
+      /**
+       * Places the full-body camera between the whole figure (0) and the face
+       * (1), which sits in the upper part to leave room for the answers.
+       */
+      function placeFullBodyCamera(amount: number, modelScale: number) {
+        const closeCamera = headPosition.clone().multiplyScalar(modelScale).add(new THREE.Vector3(...HEAD_TO_CAMERA))
+        const closeTarget = headPosition.clone().multiplyScalar(modelScale).add(new THREE.Vector3(...HEAD_TO_TARGET))
+        const closeDirection = closeCamera.sub(closeTarget).normalize()
+        const closeHeight = CLOSE_UP_WIDTH / camera.aspect
+        closeTarget.y -= (0.5 - CLOSE_UP_HEAD_AT) * closeHeight
+        // Shrink the visible height by a constant ratio, which reads as an even
+        // approach, and move the aim with it, so the face slides steadily to
+        // the middle instead of leaving the frame.
+        const viewHeight = fullViewHeight * (closeHeight / fullViewHeight) ** amount
+        const aim = (fullViewHeight - viewHeight) / (fullViewHeight - closeHeight)
+        const target = new THREE.Vector3(0, fullViewHeight / 2 - FULL_BODY_FLOOR, 0).lerp(closeTarget, aim)
+        const direction = new THREE.Vector3(0, 0, 1).lerp(closeDirection, aim).normalize()
+        camera.fov = THREE.MathUtils.lerp(FULL_BODY_FOV, CAMERA_FOV, amount)
+        const distance = viewHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+        camera.position.copy(target).addScaledVector(direction, distance)
+        camera.lookAt(target)
+        camera.updateProjectionMatrix()
       }
 
       // Meshes with face shape keys: the body carries the animation, the
@@ -409,6 +465,8 @@ export function CharacterPortrait3D({
       let turn = 0
       let dragPointer: number | undefined
       let dragLastX = 0
+      /** Progress of the camera from the full figure (0) to the face (1). */
+      let closeUpProgress = 0
 
       mixer.addEventListener('finished', () => {
         clipPlaying = false
@@ -428,6 +486,19 @@ export function CharacterPortrait3D({
 
       function update(deltaSeconds: number) {
         time += deltaSeconds
+
+        const isCloseUp = isFullBody && closeUpRef.current
+        if (isCloseUp) {
+          // Face the player: no turning, and no clips that look away.
+          dragPointer = undefined
+          if (clipPlaying) {
+            randomActions[lastClipIndex]?.fadeOut(CLOSE_UP_CLIP_FADE)
+            clipPlaying = false
+          }
+          nextClipAt = time + randomBetween(FIRST_CLIP_DELAY)
+        }
+        const closeUpStep = deltaSeconds / CLOSE_UP_SECONDS
+        closeUpProgress = THREE.MathUtils.clamp(closeUpProgress + (isCloseUp ? closeUpStep : -closeUpStep), 0, 1)
 
         if (!clipPlaying && !greeting.pending && time >= nextClipAt) startRandomClip()
 
@@ -464,7 +535,13 @@ export function CharacterPortrait3D({
       function draw() {
         const looks = appearanceRef.current
         // The portrait camera is fixed to the head, so only the full view scales.
-        model.scale.setScalar(isFullBody ? (looks?.scale ?? 1) : 1)
+        const modelScale = isFullBody ? (looks?.scale ?? 1) : 1
+        model.scale.setScalar(modelScale)
+        if (isFullBody) {
+          // With reduced motion the camera cuts instead of gliding.
+          const progress = prefersReducedMotion ? Number(closeUpRef.current) : closeUpProgress
+          placeFullBodyCamera(easeInOut(progress), modelScale)
+        }
         model.rotation.y = turn
         const wantedSkin = looks?.skinColor ?? SKIN_COLOR
         if (wantedSkin !== skinColor) {
@@ -520,7 +597,8 @@ export function CharacterPortrait3D({
         renderer.setSize(width, height, false)
         camera.aspect = width / height
         camera.updateProjectionMatrix()
-        if (prefersReducedMotion) draw()
+        // Resizing clears the canvas, so fill it again before it is shown.
+        draw()
       }
 
       container.appendChild(canvas)
@@ -552,7 +630,7 @@ export function CharacterPortrait3D({
 
       // Swipe sideways to turn the figure; it turns back when let go.
       function onPointerDown(event: PointerEvent) {
-        if (dragPointer !== undefined || (event.pointerType === 'mouse' && event.button !== 0)) return
+        if (closeUpRef.current || dragPointer !== undefined || (event.pointerType === 'mouse' && event.button !== 0)) return
         dragPointer = event.pointerId
         dragLastX = event.clientX
         container.setPointerCapture(event.pointerId)
@@ -606,6 +684,7 @@ export function CharacterPortrait3D({
         visibilityObserver?.disconnect()
         resizeObserver.disconnect()
         mixer.stopAllAction()
+        evening?.dispose()
         model.traverse((object) => {
           if (!(object instanceof THREE.Mesh)) return
           object.geometry.dispose()
@@ -637,7 +716,7 @@ export function CharacterPortrait3D({
   return (
     <span
       ref={hostRef}
-      className={`character-portrait-3d${framing === 'fullBody' ? ' character-portrait-3d--full-body' : ''}${isReady ? ' is-ready' : ''}`}
+      className={`character-portrait-3d${framing === 'fullBody' ? ' character-portrait-3d--full-body' : ''}${closeUp ? ' character-portrait-3d--close-up' : ''}${isReady ? ' is-ready' : ''}`}
     >
       {fallback}
     </span>
