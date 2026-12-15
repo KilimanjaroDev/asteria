@@ -8,6 +8,7 @@ import { PathEmblem } from './PathEmblem'
 import { GOALS, type GoalId } from './goals'
 import { BodyPanel } from './BodyPanel'
 import { FacePanel } from './FacePanel'
+import { HAIR_STYLE_IDS, hairUrl, type HairStyleId } from './hairStyles'
 import { HERITAGES, HERITAGE_IDS, randomFace, type FaceSliderValues, type HeritageId } from './faceShape'
 import { StatsPanel } from './StatsPanel'
 import { NO_STAT_POINTS, changeStat, freeStatPoints, type StatPoints } from './stats'
@@ -74,6 +75,19 @@ const translations = {
     bodyHeading: 'Shape your body',
     randomBody: 'Random',
     heritage: 'Heritage',
+    hairStyle: 'Hairstyle',
+    hairStyles: {
+      long01: 'Long and loose',
+      braid01: 'Braid',
+      ponytail01: 'Ponytail',
+      bob01: 'Wavy bob',
+      bob02: 'Straight bob',
+      afro01: 'Afro',
+      short01: 'Cropped',
+      short02: 'Tousled',
+      short03: 'Side parting',
+      short04: 'Swept back',
+    },
     european: 'European',
     african: 'African',
     eastAsian: 'East Asian',
@@ -229,6 +243,19 @@ const translations = {
     bodyHeading: 'Твоя статура',
     randomBody: 'Навмання',
     heritage: 'Типаж',
+    hairStyle: 'Зачіска',
+    hairStyles: {
+      long01: 'Довге розпущене',
+      braid01: 'Коса',
+      ponytail01: 'Хвіст',
+      bob01: 'Пишне каре',
+      bob02: 'Рівне каре',
+      afro01: 'Афро',
+      short01: 'Короткий їжачок',
+      short02: 'Скуйовджене',
+      short03: 'На проділ',
+      short04: 'Зачесане назад',
+    },
     european: 'Європейський',
     african: 'Африканський',
     eastAsian: 'Східноазійський',
@@ -390,6 +417,7 @@ function App() {
   // keeps the body screen's 3D view, so its camera can glide to the face.
   const [selectedGender, setSelectedGender] = useState<Gender | null>(null)
   const [heritageId, setHeritageId] = useState<HeritageId | null>(null)
+  const [hairStyleId, setHairStyleId] = useState<HairStyleId | null>(null)
   const [skinTone, setSkinTone] = useState<string | null>(null)
   const [hairColorId, setHairColorId] = useState<HairColorId | null>(null)
   /** Null: the eyebrows follow the hair. */
@@ -423,7 +451,7 @@ function App() {
       faceSliders,
     )
   }, [heritageId, skinTone, hairColorId, browColorId, eyeColorId, bodySliders, faceSliders])
-  const appearanceChosen = heritageId !== null && skinTone !== null && hairColorId !== null && eyeColorId !== null
+  const appearanceChosen = heritageId !== null && hairStyleId !== null && skinTone !== null && hairColorId !== null && eyeColorId !== null
   const [playerName, setPlayerName] = useState('')
   const [notice, setNotice] = useState('')
   const musicRef = useRef<HTMLAudioElement>(null)
@@ -636,6 +664,7 @@ function App() {
               <div className="body-stage">
                 <CharacterPortrait3D
                   modelUrl={CHARACTER_MODEL_URLS[selectedGender]}
+                  hairUrl={hairUrl(selectedGender, hairStyleId)}
                   framing="fullBody"
                   closeUp={showGoalScreen}
                   stepBack={showStatsScreen}
@@ -714,6 +743,7 @@ function App() {
                   <span className="character-portrait">
                     <CharacterPortrait3D
                       modelUrl={CHARACTER_MODEL_URLS[selectedGender]}
+                      hairUrl={hairUrl(selectedGender, hairStyleId)}
                       faceEditing={showFaceScreen}
                       appearance={appearance}
                     />
@@ -752,6 +782,26 @@ function App() {
                   </fieldset>
 
                   {heritageId && (
+                    <fieldset className="body-group look-step">
+                      <legend className="body-group__title">{text.hairStyle}</legend>
+                      <div className="choice-chips choice-chips--heritage">
+                        {HAIR_STYLE_IDS[selectedGender].map((id) => (
+                          <label key={id} className="choice-chip">
+                            <input
+                              type="radio"
+                              name="hairStyle"
+                              value={id}
+                              checked={hairStyleId === id}
+                              onChange={() => setHairStyleId(id)}
+                            />
+                            <span>{text.hairStyles[id]}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
+
+                  {hairStyleId && (
                     <fieldset className="body-group look-step">
                       <legend className="body-group__title">{text.skinTone}</legend>
                       <div className="color-swatches">

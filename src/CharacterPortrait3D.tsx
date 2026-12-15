@@ -12,6 +12,8 @@ type ScreenSide = 'left' | 'right'
 
 type CharacterPortrait3DProps = {
   modelUrl: string
+  /** Hair to wear instead of the model's own, fitted to this model. */
+  hairUrl?: string
   /**
    * Where the other character stands on screen. Portraits that have one
    * now and then turn to each other and smile, at the same moment.
@@ -313,6 +315,7 @@ function createLidGap(THREE: typeof import('three'), body: Mesh) {
 
 export function CharacterPortrait3D({
   modelUrl,
+  hairUrl,
   partnerSide,
   framing = 'portrait',
   closeUp = false,
@@ -324,6 +327,9 @@ export function CharacterPortrait3D({
   const hostRef = useRef<HTMLSpanElement>(null)
   const [isReady, setIsReady] = useState(false)
   const appearanceRef = useRef(appearance)
+  const hairUrlRef = useRef(hairUrl)
+  /** Puts on the wanted hair; set once the model is loaded. */
+  const wearHairRef = useRef<(() => void) | undefined>(undefined)
   const closeUpRef = useRef(closeUp)
   const stepBackRef = useRef(stepBack)
   const faceEditingRef = useRef(faceEditing)
@@ -335,6 +341,11 @@ export function CharacterPortrait3D({
     appearanceRef.current = appearance
     redrawRef.current?.()
   }, [appearance])
+
+  useEffect(() => {
+    hairUrlRef.current = hairUrl
+    wearHairRef.current?.()
+  }, [hairUrl])
 
   useEffect(() => {
     closeUpRef.current = closeUp
@@ -469,6 +480,7 @@ export function CharacterPortrait3D({
         undefined,
       )
       if (!body) throw new Error('Model has no body mesh')
+      const skinMesh = body
       const isWoman = body.morphTargetDictionary?.body_breastBig !== undefined
       const applyShape = createShaper(THREE, morphMeshes, gltf.animations, body)
       let shape: BodyAppearance['morphs'] | undefined
@@ -522,16 +534,26 @@ export function CharacterPortrait3D({
 
       // Hair cards overlap, so sorted alpha blending flickers. Cut them out
       // with an alpha test and write depth instead.
-      model.traverse((object) => {
-        if (!(object instanceof THREE.Mesh) || !/hair/i.test(object.name)) return
-        const materials = Array.isArray(object.material) ? object.material : [object.material]
-        for (const material of materials) {
-          material.transparent = false
-          material.alphaTest = 0.5
-          material.depthWrite = true
-          material.alphaToCoverage = true
-        }
-      })
+      function cutOutHair(root: InstanceType<typeof THREE.Object3D>) {
+        root.traverse((object) => {
+          if (!(object instanceof THREE.Mesh) || !/hair/i.test(object.name)) return
+          const materials = Array.isArray(object.material) ? object.material : [object.material]
+          for (const material of materials) {
+            material.transparent = false
+            material.alphaTest = 0.5
+            material.depthWrite = true
+            material.alphaToCoverage = true
+            // The soft edge must not thin out the picture itself, or the page
+            // behind it shines through between hair and skin.
+            material.blending = THREE.CustomBlending
+            material.blendSrc = THREE.OneFactor
+            material.blendDst = THREE.ZeroFactor
+            material.blendSrcAlpha = THREE.OneFactor
+            material.blendDstAlpha = THREE.OneFactor
+          }
+        })
+      }
+      cutOutHair(model)
 
       // Hair, eyebrow and iris recolouring: the shader keeps each texel's
       // brightness (strands, iris fibres) and gives it the new colour, scaled
@@ -541,7 +563,7 @@ export function CharacterPortrait3D({
       type Dye = { tint: { value: InstanceType<typeof THREE.Color> }; amount: { value: number }; mean: number }
       type DyeKind = 'hair' | 'brows' | 'eyes'
       const dyes: Record<DyeKind, Dye[]> = { hair: [], brows: [], eyes: [] }
-      model.traverse((object) => {
+      const makeDyeable = (object: InstanceType<typeof THREE.Object3D>) => {
         if (!(object instanceof THREE.Mesh)) return
         const kind: DyeKind | undefined = /eyebrow/i.test(object.name)
           ? 'brows'
@@ -576,15 +598,67 @@ export function CharacterPortrait3D({
           }
           material.customProgramCacheKey = () => `dye-${kind}-${mask}`
         }
-      })
+      }
+      model.traverse(makeDyeable)
       const dyedColor: Record<DyeKind, string | null> = { hair: null, brows: null, eyes: null }
       function applyDye(kind: DyeKind, color: string | null) {
         dyedColor[kind] = color
-        const target = new THREE.Color(color ?? '#ffffff')
         for (const dye of dyes[kind]) {
           dye.amount.value = color ? 1 : 0
-          dye.tint.value.copy(target).multiplyScalar(1 / dye.mean)
+          dye.tint.value.set(color ?? '#ffffff').multiplyScalar(1 / dye.mean)
         }
+      }
+
+      // Hairstyles come in files of their own and are loaded when first worn.
+      // They stay on the model, hidden, so going back to one is instant.
+      type Hair = { meshes: InstanceType<typeof THREE.Mesh>[]; applyShape?: ReturnType<typeof createShaper> }
+      const ownHair: Hair = { meshes: morphMeshes.filter((mesh) => /hair/i.test(mesh.name)) }
+      const hairs = new Map<string | undefined, Promise<Hair>>([[undefined, Promise.resolve(ownHair)]])
+      let wornHair = ownHair
+
+      async function loadHair(url: string): Promise<Hair> {
+        const { scene: file } = await loader.loadAsync(url)
+        const meshes: InstanceType<typeof THREE.SkinnedMesh>[] = []
+        file.traverse((object) => {
+          if (object instanceof THREE.SkinnedMesh) meshes.push(object)
+        })
+        cutOutHair(file)
+        const applyHairShape = createShaper(THREE, meshes, [], skinMesh)
+        for (const mesh of meshes) {
+          // The file has a copy of the skeleton; follow the living one instead.
+          const bones = mesh.skeleton.bones.map((bone) => model.getObjectByName(bone.name) as InstanceType<typeof THREE.Bone>)
+          if (bones.some((bone) => !bone)) throw new Error(`Hair ${url} does not fit this skeleton`)
+          const skeleton = new THREE.Skeleton(bones, mesh.skeleton.boneInverses)
+          mesh.visible = false
+          skinMesh.parent?.add(mesh)
+          mesh.bind(skeleton, mesh.bindMatrix)
+          makeDyeable(mesh)
+        }
+        // The new hair takes on the present colour.
+        applyDye('hair', dyedColor.hair)
+        return { meshes, applyShape: applyHairShape }
+      }
+
+      async function wearHair() {
+        const url = hairUrlRef.current
+        const loading = hairs.get(url) ?? loadHair(url ?? '')
+        hairs.set(url, loading)
+        let hair: Hair
+        try {
+          hair = await loading
+        } catch (error) {
+          // Keep the hair that is on; the next choice tries again.
+          console.warn('Hairstyle unavailable.', error)
+          hairs.delete(url)
+          return
+        }
+        // Another style may have been chosen while this one was loading.
+        if (disposed || url !== hairUrlRef.current || hair === wornHair) return
+        if (shape) hair.applyShape?.(shape)
+        for (const mesh of wornHair.meshes) mesh.visible = false
+        for (const mesh of hair.meshes) mesh.visible = true
+        wornHair = hair
+        redrawRef.current?.()
       }
 
       const mixer = new THREE.AnimationMixer(model)
@@ -716,6 +790,7 @@ export function CharacterPortrait3D({
         if (wanted && wanted !== shape) {
           shape = wanted
           applyShape(shape)
+          wornHair.applyShape?.(shape)
           underwear?.fit()
           stance?.measure()
         }
@@ -802,6 +877,14 @@ export function CharacterPortrait3D({
         camera.updateProjectionMatrix()
         // Resizing clears the canvas, so fill it again before it is shown.
         draw()
+      }
+
+      wearHairRef.current = () => void wearHair()
+      // The chosen hair is on before the figure is first shown.
+      await wearHair()
+      if (disposed) {
+        renderer.dispose()
+        return
       }
 
       container.appendChild(canvas)
