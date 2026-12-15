@@ -3,6 +3,7 @@ import type { Mesh } from 'three'
 import type { BodyAppearance, BodySliderId } from './bodyShape'
 import { createEveningScene, loadArch } from './eveningScene'
 import { createShaper } from './shapedMesh'
+import { createUnderwear } from './underwear'
 import { createWobble } from './wobble'
 
 type ScreenSide = 'left' | 'right'
@@ -465,6 +466,7 @@ export function CharacterPortrait3D({
         undefined,
       )
       if (!body) throw new Error('Model has no body mesh')
+      const isWoman = body.morphTargetDictionary?.body_breastBig !== undefined
       const applyShape = createShaper(THREE, morphMeshes, gltf.animations, body)
       let shape: BodyAppearance['morphs'] | undefined
       const wobble = createWobble()
@@ -504,6 +506,7 @@ export function CharacterPortrait3D({
       // The draft has no skin material yet.
       const skin = new THREE.MeshStandardMaterial({ color: SKIN_COLOR, roughness: 0.6 })
       body.material = skin
+      const underwear = body instanceof THREE.SkinnedMesh ? createUnderwear(THREE, body, skin, isWoman ? 'woman' : 'man') : undefined
       if (isFullBody) {
         renderer.shadowMap.enabled = true
         renderer.shadowMap.type = THREE.PCFShadowMap
@@ -739,6 +742,7 @@ export function CharacterPortrait3D({
         if (wanted && wanted !== shape) {
           shape = wanted
           applyShape(shape)
+          underwear?.fit()
         }
 
         // The blink goes on top of what the mixer wrote, and comes off again
