@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Mesh } from 'three'
-import type { BodyAppearance } from './bodyShape'
+import type { BodyAppearance, BodySliderId } from './bodyShape'
 import { createEveningScene } from './eveningScene'
 import { createShaper } from './shapedMesh'
+import { createWobble } from './wobble'
 
 type ScreenSide = 'left' | 'right'
 
@@ -35,6 +36,8 @@ type CharacterPortrait3DProps = {
    * player, and a swipe turns the head and shoulders.
    */
   faceEditing?: boolean
+  /** Full-body view only: the part being shaped, which the camera moves in on. */
+  focus?: BodySliderId
   /** Colours, height, face and body shape. Changes apply without reloading. */
   appearance?: BodyAppearance
 }
@@ -74,9 +77,32 @@ const HEAD_MIDDLE = 0.04
  */
 const FULL_BODY_FOV = 22
 /** Tallest model scale the view leaves room for, plus a margin. */
-const FULL_BODY_ROOM = 1.07 * 1.11
-/** Metres of ground shown below the feet. */
-const FULL_BODY_FLOOR = 0.07
+const FULL_BODY_ROOM = 1.07 * 1.03
+/**
+ * CSS pixels of the full-body view that the heading and the controls cover:
+ * the figure stands between them.
+ */
+const FULL_BODY_TOP = 96
+const FULL_BODY_BOTTOM = 222
+/** Metres across that the widest body needs with its arms. */
+const FULL_BODY_WIDTH = 1.22
+/**
+ * Parts the camera moves in on: their height as a share of the figure, and the
+ * share of the full view that stays visible. The others show the whole figure.
+ */
+const FOCUS: Partial<Record<BodySliderId, { at: number; zoom: number }>> = {
+  shoulders: { at: 0.78, zoom: 0.68 },
+  breast: { at: 0.74, zoom: 0.62 },
+  waist: { at: 0.62, zoom: 0.62 },
+  hips: { at: 0.5, zoom: 0.66 },
+}
+/** How fast the camera moves to another part (1/s). */
+const FOCUS_RATE = 4.5
+/** A touch shorter than this (ms, CSS pixels) is a poke, not a turn. */
+const POKE_TIME = 260
+const POKE_DISTANCE = 6
+/** Push that a turn of one radian gives to soft flesh. */
+const TURN_PUSH = 0.3
 /** Metres across the close-up, whatever the shape of the view. */
 const CLOSE_UP_WIDTH = 0.36
 /** Height of the head in the close-up, from the top (0) to the bottom (1). */
@@ -292,6 +318,7 @@ export function CharacterPortrait3D({
   closeUp = false,
   stepBack = false,
   faceEditing = false,
+  focus,
   appearance,
 }: CharacterPortrait3DProps) {
   const hostRef = useRef<HTMLSpanElement>(null)
@@ -300,6 +327,7 @@ export function CharacterPortrait3D({
   const closeUpRef = useRef(closeUp)
   const stepBackRef = useRef(stepBack)
   const faceEditingRef = useRef(faceEditing)
+  const focusRef = useRef(focus)
   /** Draws a frame now; set while the animation loop is not running. */
   const redrawRef = useRef<(() => void) | undefined>(undefined)
 
@@ -312,8 +340,9 @@ export function CharacterPortrait3D({
     closeUpRef.current = closeUp
     stepBackRef.current = stepBack
     faceEditingRef.current = faceEditing
+    focusRef.current = focus
     redrawRef.current?.()
-  }, [closeUp, stepBack, faceEditing])
+  }, [closeUp, stepBack, faceEditing, focus])
 
   useEffect(() => {
     const host = hostRef.current
@@ -364,10 +393,11 @@ export function CharacterPortrait3D({
       if (!head) throw new Error(`Model has no "${HEAD_BONE}" bone`)
       // Taken in the rest pose, so the camera does not sway with the head.
       const headPosition = head.getWorldPosition(new THREE.Vector3())
-      let fullViewHeight = 0
+      /** Height kept free for the figure, tallest size included. */
+      let figureRoom = 0
       if (isFullBody) {
         // The model stands on the origin facing +Z; scaling keeps the feet down.
-        fullViewHeight = new THREE.Box3().setFromObject(model).max.y * FULL_BODY_ROOM
+        figureRoom = new THREE.Box3().setFromObject(model).max.y * FULL_BODY_ROOM
       }
 
       /** Places the portrait camera between head and shoulders (0) and the face (1). */
@@ -379,12 +409,28 @@ export function CharacterPortrait3D({
         camera.updateProjectionMatrix()
       }
 
+      /** Where the full-body camera is between the whole figure (amount 0) and a part (1). */
+      const focusView = { amount: 0, at: 0.6, zoom: 1 }
+      function moveFocus(share: number) {
+        const part = closeUpRef.current || !focusRef.current ? undefined : FOCUS[focusRef.current]
+        focusView.amount += ((part ? 1 : 0) - focusView.amount) * share
+        focusView.zoom += ((part?.zoom ?? 1) - focusView.zoom) * share
+        if (part) focusView.at += (part.at - focusView.at) * share
+      }
+
       /**
        * Places the full-body camera between the whole figure (0) and the face
        * (1), which sits in the upper part to leave room for the answers.
        * `back` moves the close end from the face (0) to the shoulders (1).
        */
       function placeFullBodyCamera(amount: number, back: number, modelScale: number) {
+        // The figure stands in the part of the view that the controls leave free.
+        const viewPixels = Math.max(container.clientHeight, 1)
+        const freePixels = Math.max(viewPixels - FULL_BODY_TOP - FULL_BODY_BOTTOM, 120)
+        const wholeHeight = Math.max((figureRoom * viewPixels) / freePixels, FULL_BODY_WIDTH / camera.aspect)
+        const fullViewHeight = wholeHeight * focusView.zoom
+        const aimHeight = THREE.MathUtils.lerp(figureRoom / 2, (focusView.at * figureRoom * modelScale) / FULL_BODY_ROOM, focusView.amount)
+        const fullTargetY = aimHeight - ((FULL_BODY_BOTTOM - FULL_BODY_TOP) / 2 / viewPixels) * fullViewHeight
         const closeCamera = headPosition.clone().multiplyScalar(modelScale).add(new THREE.Vector3(...HEAD_TO_CAMERA))
         const closeTarget = headPosition.clone().multiplyScalar(modelScale).add(new THREE.Vector3(...HEAD_TO_TARGET))
         const closeDirection = closeCamera.sub(closeTarget).normalize()
@@ -396,7 +442,7 @@ export function CharacterPortrait3D({
         // the middle instead of leaving the frame.
         const viewHeight = fullViewHeight * (closeHeight / fullViewHeight) ** amount
         const aim = (fullViewHeight - viewHeight) / (fullViewHeight - closeHeight)
-        const target = new THREE.Vector3(0, fullViewHeight / 2 - FULL_BODY_FLOOR, 0).lerp(closeTarget, aim)
+        const target = new THREE.Vector3(0, fullTargetY, 0).lerp(closeTarget, aim)
         const direction = new THREE.Vector3(0, 0, 1).lerp(closeDirection, aim).normalize()
         camera.fov = THREE.MathUtils.lerp(FULL_BODY_FOV, CAMERA_FOV, amount)
         const distance = viewHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
@@ -420,6 +466,8 @@ export function CharacterPortrait3D({
       if (!body) throw new Error('Model has no body mesh')
       const applyShape = createShaper(THREE, morphMeshes, gltf.animations, body)
       let shape: BodyAppearance['morphs'] | undefined
+      const wobble = createWobble()
+      let shownMorphs: BodyAppearance['morphs'] | undefined
       if (!body.morphTargetDictionary || !body.morphTargetInfluences) throw new Error('Body mesh has no shape keys')
       const bodyDictionary = body.morphTargetDictionary
       const bodyInfluences = body.morphTargetInfluences
@@ -630,6 +678,10 @@ export function CharacterPortrait3D({
           if (Math.abs(turn) < 0.001) turn = 0
         }
 
+        if (isFullBody) moveFocus(1 - Math.exp(-FOCUS_RATE * deltaSeconds))
+        const morphs = appearanceRef.current?.morphs
+        if (morphs) shownMorphs = wobble.follow(morphs, deltaSeconds, !isFullBody)
+
         mixer.update(deltaSeconds)
       }
 
@@ -644,8 +696,10 @@ export function CharacterPortrait3D({
         const looks = appearanceRef.current
         // The portrait camera is fixed to the head, so only the full view scales.
         const modelScale = isFullBody ? (looks?.scale ?? 1) : 1
-        model.scale.setScalar(modelScale)
+        const squash = wobble.squash()
+        model.scale.set(modelScale * (1 - squash / 2), modelScale * (1 + squash), modelScale * (1 - squash / 2))
         if (isFullBody) {
+          if (prefersReducedMotion) moveFocus(1)
           // With reduced motion the camera cuts instead of gliding.
           const progress = prefersReducedMotion ? Number(closeUpRef.current) : closeUpProgress
           const back = prefersReducedMotion ? Number(stepBackRef.current) : stepBackProgress
@@ -672,8 +726,10 @@ export function CharacterPortrait3D({
         const wantedEyes = looks?.eyeColor ?? null
         if (wantedEyes !== dyedColor.eyes) applyDye('eyes', wantedEyes)
 
-        if (looks && looks.morphs !== shape) {
-          shape = looks.morphs
+        // Without the animation loop nothing wobbles: the shape is shown at once.
+        const wanted = prefersReducedMotion ? looks?.morphs : (shownMorphs ?? looks?.morphs)
+        if (wanted && wanted !== shape) {
+          shape = wanted
           applyShape(shape)
         }
 
@@ -751,22 +807,30 @@ export function CharacterPortrait3D({
       // Without the animation loop, changes are drawn when they happen.
       if (prefersReducedMotion) redrawRef.current = draw
 
-      // Swipe sideways to turn the figure; it stays the way it was left.
+      // Swipe sideways to turn the figure; it stays the way it was left. A
+      // short touch pokes it.
+      let pokeFrom = { x: 0, y: 0, at: 0 }
       function onPointerDown(event: PointerEvent) {
         if (!canTurn() || dragPointer !== undefined || (event.pointerType === 'mouse' && event.button !== 0)) return
         dragPointer = event.pointerId
         dragLastX = event.clientX
+        pokeFrom = { x: event.clientX, y: event.clientY, at: event.timeStamp }
         container.setPointerCapture(event.pointerId)
       }
       function onPointerMove(event: PointerEvent) {
         if (event.pointerId !== dragPointer) return
-        turn += (event.clientX - dragLastX) * DRAG_TURN
+        const turned = (event.clientX - dragLastX) * DRAG_TURN
+        turn += turned
+        if (isFullBody) wobble.push(Math.min(Math.abs(turned), 0.5) * TURN_PUSH)
         dragLastX = event.clientX
         if (prefersReducedMotion) draw()
       }
       function onPointerUp(event: PointerEvent) {
         if (event.pointerId !== dragPointer) return
         dragPointer = undefined
+        const moved = Math.hypot(event.clientX - pokeFrom.x, event.clientY - pokeFrom.y)
+        const isPoke = event.type === 'pointerup' && moved < POKE_DISTANCE && event.timeStamp - pokeFrom.at < POKE_TIME
+        if (isPoke && isFullBody && !prefersReducedMotion) wobble.push(1)
       }
       container.addEventListener('pointerdown', onPointerDown)
       container.addEventListener('pointermove', onPointerMove)

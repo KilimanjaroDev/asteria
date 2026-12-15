@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import cornerImage from '../img/corner.png'
 import coupleImage from '../img/couple_1.jpeg'
 import characterArtImage from '../img/couple_3.jpeg'
@@ -6,6 +6,7 @@ import backgroundMusic from '../sounds/main_1.mp3'
 import { CharacterPortrait3D } from './CharacterPortrait3D'
 import { PathEmblem } from './PathEmblem'
 import { GOALS, type GoalId } from './goals'
+import { BodyPanel } from './BodyPanel'
 import { FacePanel } from './FacePanel'
 import { HERITAGES, HERITAGE_IDS, randomFace, type FaceSliderValues, type HeritageId } from './faceShape'
 import { StatsPanel } from './StatsPanel'
@@ -18,6 +19,7 @@ import {
   HAIR_COLORS,
   SKIN_TONES,
   bodyAppearance,
+  randomBody,
   type BodySliderId,
   type BodySliderValues,
   type EyeColorId,
@@ -70,6 +72,7 @@ const translations = {
     journeyStartedAs: 'Welcome, {name}. Your {gender} character is ready!',
     lookHeading: 'Your appearance',
     bodyHeading: 'Shape your body',
+    randomBody: 'Random',
     heritage: 'Heritage',
     european: 'European',
     african: 'African',
@@ -125,6 +128,7 @@ const translations = {
       earWing: 'Stick out',
     },
     turnHint: 'Swipe to turn',
+    bodyHint: 'Swipe to turn, tap to poke',
     skinTone: 'Skin tone',
     skinToneOption: 'Skin tone {number}',
     hairColor: 'Hair colour',
@@ -223,6 +227,7 @@ const translations = {
     journeyStartedAs: 'Вітаємо, {name}! Твій персонаж готовий до пригод.',
     lookHeading: 'Твоя зовнішність',
     bodyHeading: 'Твоя статура',
+    randomBody: 'Навмання',
     heritage: 'Типаж',
     european: 'Європейський',
     african: 'Африканський',
@@ -278,6 +283,7 @@ const translations = {
       earWing: 'Відстань від голови',
     },
     turnHint: 'Проведи пальцем, щоб повернути',
+    bodyHint: 'Крути пальцем. А ще можна тицьнути!',
     skinTone: 'Колір шкіри',
     skinToneOption: 'Відтінок {number}',
     hairColor: 'Колір волосся',
@@ -433,6 +439,8 @@ function App() {
   // True once the player has moved on from the goal question: the scene has
   // opened, so the cards need not wait for the camera again.
   const [sceneSettled, setSceneSettled] = useState(false)
+  /** The body slider that is out on the panel. */
+  const [bodyPart, setBodyPart] = useState<BodySliderId>('weight')
   const [bodySliders, setBodySliders] = useState<BodySliderValues>(DEFAULT_BODY_SLIDERS)
   const appearance = useMemo(() => {
     // Until the player picks a colour, show the one typical of the heritage.
@@ -453,11 +461,6 @@ function App() {
   const musicRef = useRef<HTMLAudioElement>(null)
   const language: Language = navigator.language.toLowerCase().startsWith('uk') ? 'uk' : 'en'
   const text = translations[language]
-
-  // Where the framed scene was when it starts to open up to the whole card.
-  const cardRef = useRef<HTMLElement>(null)
-  const stageRef = useRef<HTMLDivElement>(null)
-  const [stageStart, setStageStart] = useState<CSSProperties>()
 
   useLayoutEffect(() => {
     if (showFaceScreen || showBodyScreen || showGoalScreen) window.scrollTo(0, 0)
@@ -574,17 +577,6 @@ function App() {
 
   function handleBodySubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const card = cardRef.current?.getBoundingClientRect()
-    const stage = stageRef.current?.getBoundingClientRect()
-    if (card && stage) {
-      setStageStart({
-        // The page jumps to the top: start where the scene is on screen now.
-        '--stage-top': `${stage.top - card.top - window.scrollY}px`,
-        '--stage-left': `${stage.left - card.left}px`,
-        '--stage-width': `${stage.width}px`,
-        '--stage-height': `${stage.height}px`,
-      } as CSSProperties)
-    }
     setShowGoalScreen(true)
     setNotice('')
   }
@@ -635,8 +627,7 @@ function App() {
         src={backgroundMusic}
       />
       <section
-        ref={cardRef}
-        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showFaceScreen && !showBodyScreen ? ' auth-card--face' : ''}${showBodyScreen ? ' auth-card--body' : ''}${showGoalScreen ? ' auth-card--goal' : ''}${sceneSettled ? ' auth-card--settled' : ''}`}
+        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showFaceScreen && !showBodyScreen ? ' auth-card--face' : ''}${showBodyScreen ? ' auth-card--body' : ''}${showBodyScreen && !showGoalScreen ? ' auth-card--build' : ''}${showGoalScreen ? ' auth-card--goal' : ''}${sceneSettled ? ' auth-card--settled' : ''}`}
         aria-labelledby={showBodyScreen ? 'body-screen-title' : showLookScreen ? 'look-screen-title' : showCharacterScreen ? 'character-screen-title' : showNameScreen ? 'name-screen-title' : 'brand-title'}
       >
         <img className="card-corner card-corner--top-left" src={cornerImage} alt="" aria-hidden="true" />
@@ -674,16 +665,17 @@ function App() {
                   text.bodyHeading
                 )}
               </h2>
-              <div ref={stageRef} className="body-stage" style={showGoalScreen ? stageStart : undefined}>
+              <div className="body-stage">
                 <CharacterPortrait3D
                   modelUrl={CHARACTER_MODEL_URLS[selectedGender]}
                   fallback={<CharacterPortrait gender={selectedGender} />}
                   framing="fullBody"
                   closeUp={showGoalScreen}
                   stepBack={showStatsScreen}
+                  focus={bodyPart}
                   appearance={appearance}
                 />
-                {!showGoalScreen && <p className="body-stage__hint" aria-hidden="true">{text.turnHint}</p>}
+                {!showGoalScreen && <p className="body-stage__hint" aria-hidden="true">{text.bodyHint}</p>}
               </div>
 
               {showStatsScreen ? (
@@ -717,27 +709,18 @@ function App() {
                   ))}
                 </div>
               ) : (
-                <fieldset key="build" className="body-group">
-                  <legend className="body-group__title">{text.bodyBuild}</legend>
-                  <div className="body-sliders">
-                    {BODY_SLIDERS.filter((slider) => slider.genders.includes(selectedGender)).map((slider) => (
-                      <label key={slider.id} className="body-slider">
-                        <span className="body-slider__label">{text[slider.id]}</span>
-                        <input
-                          type="range"
-                          min={-1}
-                          max={1}
-                          step={0.05}
-                          value={bodySliders[slider.id]}
-                          onChange={(event) => handleBodySliderChange(slider.id, Number(event.target.value))}
-                        />
-                      </label>
-                    ))}
-                  </div>
-                  <button type="button" className="text-link body-reset" onClick={handleBodyReset}>
-                    {text.resetBody}
-                  </button>
-                </fieldset>
+                <BodyPanel
+                  key="build"
+                  sliders={BODY_SLIDERS.filter((slider) => slider.genders.includes(selectedGender))}
+                  current={bodyPart}
+                  values={bodySliders}
+                  language={language}
+                  labels={text}
+                  onSelect={setBodyPart}
+                  onChange={handleBodySliderChange}
+                  onRandom={() => setBodySliders(randomBody())}
+                  onReset={handleBodyReset}
+                />
               )}
 
               <button

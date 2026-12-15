@@ -388,15 +388,294 @@
   gap: 14px;
 }
 
+/*
+ * From the body screen on, the evening scene fills the whole screen and the
+ * controls lie over it.
+ */
+.page-shell:has(.auth-card--body) {
+  padding: 0;
+}
+
+.auth-card.auth-card--body {
+  --goal-ink: #fff0d2;
+
+  width: min(100%, 430px);
+  min-height: max(100svh, 540px);
+  border: 0;
+  background: #3a2f55;
+  animation: scene-in 700ms ease-out;
+}
+
+@keyframes scene-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.auth-card--body::before {
+  z-index: 1;
+  border-color: rgba(244, 211, 148, 0.5);
+}
+
+.auth-card--body .card-corner {
+  filter: invert(1) sepia(1) saturate(1.6) brightness(1.05);
+  opacity: 0.8;
+}
+
+.auth-card--body .auth-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.auth-card--body .body-form {
+  flex: 1;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+
 .body-stage {
-  position: relative;
-  width: min(100%, 300px);
-  aspect-ratio: 3 / 4;
-  margin-inline: auto;
+  position: absolute;
+  z-index: 0;
+  inset: 0;
   overflow: hidden;
-  border: 2px solid #a87d45;
+  background: linear-gradient(to bottom, #5a4688, #d27a90 45%, #f9b482 60%, #5c5a48 62%);
+}
+
+/* Darker edges carry the text. */
+.body-stage::after {
+  position: absolute;
+  inset: 0;
   background:
-    linear-gradient(to bottom, #5a4688, #d27a90 45%, #f9b482 60%, #5c5a48 62%);
+    linear-gradient(to bottom, rgba(37, 25, 58, 0.6), transparent 17%),
+    linear-gradient(to top, rgba(37, 22, 42, 0.92) 90px, rgba(37, 22, 42, 0.62) 190px, transparent 270px);
+  content: '';
+  pointer-events: none;
+}
+
+.auth-card--body .character-heading,
+.auth-card--body .body-panel,
+.auth-card--body .goal-options,
+.auth-card--body .character-continue,
+.auth-card--body .screen-back,
+.auth-card--body .prototype-notice {
+  position: relative;
+  z-index: 2;
+}
+
+.auth-card--body .character-heading {
+  color: var(--goal-ink);
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(37, 22, 42, 0.9), 0 0 16px rgba(37, 22, 42, 0.7);
+}
+
+.auth-card--body .text-link,
+.auth-card--body .prototype-notice {
+  color: var(--goal-ink);
+}
+
+.auth-card--body .prototype-notice {
+  min-height: 0;
+  margin-top: 0;
+}
+
+/* While the body is being shaped, the scene has no frame around it. */
+.auth-card--build::before,
+.auth-card--build .card-corner--bottom-left,
+.auth-card--build .card-corner--bottom-right {
+  display: none;
+}
+
+.auth-card.auth-card--build {
+  padding-bottom: 18px;
+}
+
+.auth-card--build .body-form {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px 18px;
+  /* Swipes between the controls reach the figure behind. */
+  pointer-events: none;
+}
+
+.auth-card--build .body-form > * {
+  pointer-events: auto;
+}
+
+.auth-card--build .character-heading {
+  grid-column: 1 / -1;
+  pointer-events: none;
+}
+
+.auth-card--build .body-panel {
+  grid-row: 3;
+  grid-column: 1 / -1;
+}
+
+.auth-card--build .screen-back {
+  grid-row: 4;
+  grid-column: 1;
+}
+
+.auth-card--build .character-continue {
+  grid-row: 4;
+  grid-column: 2;
+}
+
+.body-panel {
+  display: grid;
+  gap: 8px;
+  animation: look-step-in 400ms ease-out;
+}
+
+.body-panel__title {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.body-panel__title .text-link:first-child {
+  justify-self: start;
+}
+
+.body-panel__title .text-link:last-child {
+  justify-self: end;
+}
+
+.body-panel__name {
+  color: #ffd585;
+  font-size: 20px;
+  text-shadow: 0 1px 3px rgba(37, 22, 42, 0.9);
+  animation: body-name-in 320ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.body-panel__name:lang(uk) {
+  font-family: 'Ruslan Display', Georgia, serif;
+}
+
+.body-panel__name:lang(en) {
+  font-family: 'Chomsky', Georgia, serif;
+  font-size: 26px;
+  line-height: 1;
+}
+
+@keyframes body-name-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+/* One big slider: a gold groove with a notch in the middle and a round knob. */
+.body-panel__slider {
+  width: 100%;
+  height: 40px;
+  margin: 0;
+  appearance: none;
+  background:
+    linear-gradient(#ffe2a0, #ffe2a0) center / 2px 20px no-repeat,
+    linear-gradient(90deg, rgba(255, 226, 160, 0.35), rgba(255, 213, 133, 0.9)) center / 100% 6px no-repeat;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.body-panel__slider::-webkit-slider-thumb {
+  width: 34px;
+  height: 34px;
+  appearance: none;
+  border: 3px solid #ffe2a0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #c4553f, #782d22 70%);
+  box-shadow: 0 2px 8px rgba(24, 12, 30, 0.7);
+  transition: scale 160ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.body-panel__slider::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border: 3px solid #ffe2a0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #c4553f, #782d22 70%);
+  box-shadow: 0 2px 8px rgba(24, 12, 30, 0.7);
+}
+
+.body-panel__slider:active::-webkit-slider-thumb {
+  scale: 1.2;
+}
+
+.body-panel__slider:focus-visible {
+  border-radius: 8px;
+  outline: 2px solid #fff0d2;
+}
+
+.body-parts {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+
+.body-part {
+  position: relative;
+  display: grid;
+  flex: 0 1 46px;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1.5px solid rgba(255, 226, 160, 0.55);
+  border-radius: 50%;
+  background: rgba(37, 22, 42, 0.55);
+  color: #ffe9b8;
+  transition:
+    scale 220ms cubic-bezier(0.3, 1.6, 0.5, 1),
+    background-color 180ms ease;
+}
+
+.body-part input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.body-part:has(input:checked) {
+  border-color: #ffe2a0;
+  background: #782d22;
+  box-shadow: 0 0 14px 2px rgba(255, 190, 96, 0.6);
+  scale: 1.08;
+}
+
+.body-part:has(input:focus-visible) {
+  outline: 2px solid #fff0d2;
+  outline-offset: 2px;
+}
+
+/* A dot marks the parts that have been changed. */
+.body-part.is-changed::after {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffd585;
+  content: '';
+}
+
+.body-icon {
+  width: 58%;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.body-icon__figure {
+  opacity: 0.5;
+  stroke-width: 1.4;
 }
 
 .body-stage .character-portrait__art {
@@ -406,9 +685,10 @@
 
 .body-stage__hint {
   position: absolute;
-  top: 8px;
+  top: 86px;
   right: 0;
   left: 0;
+  z-index: 1;
   margin: 0;
   color: #fff0d2;
   text-shadow: 0 1px 3px rgba(37, 22, 42, 0.8);
@@ -416,6 +696,18 @@
   font-style: italic;
   text-align: center;
   pointer-events: none;
+}
+
+/* Over the full-screen figure the hint leaves once it has been read. */
+.auth-card--build .body-stage__hint {
+  font-size: 13px;
+  animation: hint-out 900ms ease-in 6s forwards;
+}
+
+@keyframes hint-out {
+  to {
+    opacity: 0;
+  }
 }
 
 .character-portrait-3d--turnable {
@@ -433,50 +725,9 @@
   cursor: default;
 }
 
-/*
- * Goal screen: the framed scene opens up to the whole card while the camera
- * glides to the face. The question and the path cards lie over it.
- */
-.auth-card--goal {
-  --goal-ink: #fff0d2;
-
-  background: #3a2f55;
-}
-
-.auth-card--goal::before {
-  z-index: 1;
-  border-color: rgba(244, 211, 148, 0.5);
-}
-
-.auth-card--goal .card-corner {
-  filter: invert(1) sepia(1) saturate(1.6) brightness(1.05);
-  opacity: 0.8;
-}
-
-.auth-card--goal .body-form {
-  flex: 1;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
-}
-
-.auth-card--goal .body-stage {
-  position: absolute;
-  z-index: 0;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  aspect-ratio: auto;
-  border: 0;
-  animation: stage-open 1900ms cubic-bezier(0.6, 0, 0.25, 1);
-}
-
-@keyframes stage-open {
-  from {
-    top: var(--stage-top);
-    left: var(--stage-left);
-    width: var(--stage-width);
-    height: var(--stage-height);
-  }
+/* Goal screen: the camera glides to the face, and the path cards lie over it. */
+.auth-card.auth-card--goal {
+  min-height: max(100svh, 800px);
 }
 
 /* Darker edges draw the eye to the face and carry the text. */
@@ -498,34 +749,13 @@
   }
 }
 
-.auth-card--goal .goal-heading,
-.auth-card--goal .goal-options,
-.auth-card--goal .character-continue,
-.auth-card--goal .screen-back,
-.auth-card--goal .prototype-notice {
-  position: relative;
-  z-index: 2;
-}
-
 .auth-card--goal .character-continue,
 .auth-card--goal .screen-back {
   animation: goal-in 600ms ease-out 2500ms backwards;
 }
 
-.auth-card--goal .screen-back,
-.auth-card--goal .prototype-notice {
-  color: var(--goal-ink);
-}
-
-.auth-card--goal .prototype-notice {
-  min-height: 0;
-  margin-top: 0;
-}
-
 .goal-heading {
   padding-inline: 32px;
-  color: var(--goal-ink);
-  text-shadow: 0 1px 2px rgba(37, 22, 42, 0.9), 0 0 16px rgba(37, 22, 42, 0.7);
   text-wrap: balance;
 }
 
@@ -1225,7 +1455,6 @@
   gap: 8px 16px;
 }
 
-.body-reset,
 .screen-back {
   justify-self: center;
 }
@@ -1732,7 +1961,9 @@
   .stats-panel,
   .stat-card__added,
   .stats-summary__free .is-glowing,
-  .auth-card--goal .body-stage,
+  .auth-card--body,
+  .body-panel,
+  .body-panel__name,
   .auth-card--goal .body-stage::after,
   .auth-card--goal .character-continue,
   .auth-card--goal .screen-back {

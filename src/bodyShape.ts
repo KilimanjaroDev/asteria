@@ -29,6 +29,23 @@ export const BODY_SLIDERS: readonly BodySlider[] = [
 export type BodySliderId = BodySlider['id']
 export type BodySliderValues = Record<BodySliderId, number>
 
+/** The furthest a random body moves a slider. */
+const RANDOM_LIMIT = 0.9
+
+/** A random build. Any weight is as likely as another; the rest stays nearer the middle. */
+export function randomBody(): BodySliderValues {
+  const near = () => Math.round((Math.random() + Math.random() - 1) * RANDOM_LIMIT * 50) / 50
+  return {
+    height: near(),
+    weight: Math.round((Math.random() * 2 - 1) * 50) / 50,
+    muscle: near(),
+    shoulders: near(),
+    waist: near(),
+    hips: near(),
+    breast: near(),
+  }
+}
+
 export const DEFAULT_BODY_SLIDERS: BodySliderValues = {
   height: 0,
   weight: 0,
