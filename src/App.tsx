@@ -6,6 +6,8 @@ import backgroundMusic from '../sounds/main_1.mp3'
 import { CharacterPortrait3D } from './CharacterPortrait3D'
 import { PathEmblem } from './PathEmblem'
 import { GOALS, type GoalId } from './goals'
+import { FacePanel } from './FacePanel'
+import { HERITAGES, HERITAGE_IDS, randomFace, type FaceSliderValues, type HeritageId } from './faceShape'
 import { StatsPanel } from './StatsPanel'
 import { NO_STAT_POINTS, changeStat, freeStatPoints, type StatPoints } from './stats'
 import {
@@ -68,6 +70,60 @@ const translations = {
     journeyStartedAs: 'Welcome, {name}. Your {gender} character is ready!',
     lookHeading: 'Your appearance',
     bodyHeading: 'Shape your body',
+    heritage: 'Heritage',
+    european: 'European',
+    african: 'African',
+    eastAsian: 'East Asian',
+    southAsian: 'South Asian',
+    middleEastern: 'Middle Eastern',
+    latin: 'Latin American',
+    browColor: 'Eyebrow colour',
+    faceHeading: 'Shape your face',
+    faceParts: 'Part of the face',
+    randomFace: 'Random face',
+    resetFace: 'Reset',
+    face: {
+      shape: 'Shape',
+      width: 'Face width',
+      length: 'Face length',
+      forehead: 'Forehead',
+      cheekbones: 'Cheekbones',
+      cheeks: 'Cheeks',
+      jaw: 'Jaw',
+      chinWidth: 'Chin width',
+      chinHeight: 'Chin length',
+      chinForward: 'Chin forward',
+      eyes: 'Eyes',
+      eyeSize: 'Size',
+      eyeSpacing: 'Spacing',
+      eyePosition: 'Height',
+      eyeTilt: 'Tilt',
+      eyeOpen: 'Openness',
+      eyeFold: 'Inner fold',
+      eyelid: 'Upper lid',
+      brows: 'Brows',
+      browHeight: 'Height',
+      browTilt: 'Tilt',
+      browDepth: 'Brow ridge',
+      nose: 'Nose',
+      noseWidth: 'Width',
+      noseLength: 'Length',
+      noseDepth: 'Projection',
+      noseHump: 'Hump',
+      noseBridge: 'Bridge',
+      noseTip: 'Tip height',
+      noseTipWidth: 'Tip width',
+      nostrils: 'Nostrils',
+      mouth: 'Lips',
+      mouthWidth: 'Width',
+      mouthPosition: 'Height',
+      upperLip: 'Upper lip',
+      lowerLip: 'Lower lip',
+      mouthCorners: 'Corners',
+      ears: 'Ears',
+      earSize: 'Size',
+      earWing: 'Stick out',
+    },
     turnHint: 'Swipe to turn',
     skinTone: 'Skin tone',
     skinToneOption: 'Skin tone {number}',
@@ -167,6 +223,60 @@ const translations = {
     journeyStartedAs: 'Вітаємо, {name}! Твій персонаж готовий до пригод.',
     lookHeading: 'Твоя зовнішність',
     bodyHeading: 'Твоя статура',
+    heritage: 'Типаж',
+    european: 'Європейський',
+    african: 'Африканський',
+    eastAsian: 'Східноазійський',
+    southAsian: 'Південноазійський',
+    middleEastern: 'Близькосхідний',
+    latin: 'Латино\u00ADамериканський',
+    browColor: 'Колір брів',
+    faceHeading: 'Риси обличчя',
+    faceParts: 'Частина обличчя',
+    randomFace: 'Випадкове обличчя',
+    resetFace: 'Скинути',
+    face: {
+      shape: 'Форма',
+      width: 'Ширина',
+      length: 'Довжина',
+      forehead: 'Лоб',
+      cheekbones: 'Вилиці',
+      cheeks: 'Щоки',
+      jaw: 'Щелепа',
+      chinWidth: 'Ширина підборіддя',
+      chinHeight: 'Довжина підборіддя',
+      chinForward: 'Виступ підборіддя',
+      eyes: 'Очі',
+      eyeSize: 'Розмір',
+      eyeSpacing: 'Відстань',
+      eyePosition: 'Висота',
+      eyeTilt: 'Нахил',
+      eyeOpen: 'Розріз',
+      eyeFold: 'Внутрішня складка',
+      eyelid: 'Верхня повіка',
+      brows: 'Брови',
+      browHeight: 'Висота',
+      browTilt: 'Нахил',
+      browDepth: 'Надбрів’я',
+      nose: 'Ніс',
+      noseWidth: 'Ширина',
+      noseLength: 'Довжина',
+      noseDepth: 'Виступ',
+      noseHump: 'Горбинка',
+      noseBridge: 'Перенісся',
+      noseTip: 'Висота кінчика',
+      noseTipWidth: 'Ширина кінчика',
+      nostrils: 'Ніздрі',
+      mouth: 'Губи',
+      mouthWidth: 'Ширина',
+      mouthPosition: 'Висота',
+      upperLip: 'Верхня губа',
+      lowerLip: 'Нижня губа',
+      mouthCorners: 'Куточки',
+      ears: 'Вуха',
+      earSize: 'Розмір',
+      earWing: 'Відстань від голови',
+    },
     turnHint: 'Проведи пальцем, щоб повернути',
     skinTone: 'Колір шкіри',
     skinToneOption: 'Відтінок {number}',
@@ -230,7 +340,7 @@ const translations = {
     forgotNotConnected: 'Відновлення пароля стане доступним після підключення авторизації.',
     providerNotConnected: 'Вхід через сторонні сервіси буде підключено пізніше.',
   },
-} satisfies Record<Language, Record<string, string>>
+} satisfies Record<Language, Record<string, string | Record<string, string>>>
 
 function Crest() {
   return <div className="crest" role="img" aria-label="Asteria coat of arms" />
@@ -301,14 +411,19 @@ function App() {
   const [isRegistering, setIsRegistering] = useState(false)
   const [showNameScreen, setShowNameScreen] = useState(false)
   const [showCharacterScreen, setShowCharacterScreen] = useState(false)
-  // Character creation: gender screen, then the appearance screen (skin tone,
-  // hair colour, eye colour, one after another), then the body screen. The goal question
+  // Character creation: gender screen, then the appearance screen (heritage, then
+  // the colours, one after another), then the face editor, then the body screen. The goal question
   // keeps the body screen's 3D view, so its camera can glide to the face.
   const [selectedGender, setSelectedGender] = useState<Gender | null>(null)
+  const [heritageId, setHeritageId] = useState<HeritageId | null>(null)
   const [skinTone, setSkinTone] = useState<string | null>(null)
   const [hairColorId, setHairColorId] = useState<HairColorId | null>(null)
+  /** Null: the eyebrows follow the hair. */
+  const [browColorId, setBrowColorId] = useState<HairColorId | null>(null)
   const [eyeColorId, setEyeColorId] = useState<EyeColorId | null>(null)
   const [showLookScreen, setShowLookScreen] = useState(false)
+  const [showFaceScreen, setShowFaceScreen] = useState(false)
+  const [faceSliders, setFaceSliders] = useState<FaceSliderValues>({})
   const [showBodyScreen, setShowBodyScreen] = useState(false)
   const [showGoalScreen, setShowGoalScreen] = useState(false)
   const [selectedGoal, setSelectedGoal] = useState<GoalId | null>(null)
@@ -319,11 +434,20 @@ function App() {
   // opened, so the cards need not wait for the camera again.
   const [sceneSettled, setSceneSettled] = useState(false)
   const [bodySliders, setBodySliders] = useState<BodySliderValues>(DEFAULT_BODY_SLIDERS)
-  const appearance = useMemo(
-    () => bodyAppearance(skinTone ?? DEFAULT_SKIN_TONE, hairColorId ?? 'blonde', eyeColorId ?? 'blueEyes', bodySliders),
-    [skinTone, hairColorId, eyeColorId, bodySliders],
-  )
-  const appearanceChosen = skinTone !== null && hairColorId !== null && eyeColorId !== null
+  const appearance = useMemo(() => {
+    // Until the player picks a colour, show the one typical of the heritage.
+    const typical = heritageId && HERITAGES[heritageId]
+    return bodyAppearance(
+      skinTone ?? (typical ? SKIN_TONES[typical.skinTone] : DEFAULT_SKIN_TONE),
+      hairColorId ?? typical?.hair ?? 'blonde',
+      browColorId,
+      eyeColorId ?? typical?.eyes ?? 'blueEyes',
+      bodySliders,
+      heritageId,
+      faceSliders,
+    )
+  }, [heritageId, skinTone, hairColorId, browColorId, eyeColorId, bodySliders, faceSliders])
+  const appearanceChosen = heritageId !== null && skinTone !== null && hairColorId !== null && eyeColorId !== null
   const [playerName, setPlayerName] = useState('')
   const [notice, setNotice] = useState('')
   const musicRef = useRef<HTMLAudioElement>(null)
@@ -336,8 +460,8 @@ function App() {
   const [stageStart, setStageStart] = useState<CSSProperties>()
 
   useLayoutEffect(() => {
-    if (showGoalScreen) window.scrollTo(0, 0)
-  }, [showGoalScreen])
+    if (showFaceScreen || showBodyScreen || showGoalScreen) window.scrollTo(0, 0)
+  }, [showFaceScreen, showBodyScreen, showGoalScreen])
 
   function showPrototypeMessage(message: string) {
     setNotice(message)
@@ -435,7 +559,8 @@ function App() {
   function handleLookSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!appearanceChosen) return
-    setShowBodyScreen(true)
+    if (showFaceScreen) setShowBodyScreen(true)
+    else setShowFaceScreen(true)
     setNotice('')
   }
 
@@ -511,7 +636,7 @@ function App() {
       />
       <section
         ref={cardRef}
-        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showBodyScreen ? ' auth-card--body' : ''}${showGoalScreen ? ' auth-card--goal' : ''}${sceneSettled ? ' auth-card--settled' : ''}`}
+        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showFaceScreen && !showBodyScreen ? ' auth-card--face' : ''}${showBodyScreen ? ' auth-card--body' : ''}${showGoalScreen ? ' auth-card--goal' : ''}${sceneSettled ? ' auth-card--settled' : ''}`}
         aria-labelledby={showBodyScreen ? 'body-screen-title' : showLookScreen ? 'look-screen-title' : showCharacterScreen ? 'character-screen-title' : showNameScreen ? 'name-screen-title' : 'brand-title'}
       >
         <img className="card-corner card-corner--top-left" src={cornerImage} alt="" aria-hidden="true" />
@@ -631,7 +756,7 @@ function App() {
           ) : showLookScreen && selectedGender ? (
             <form className="character-form" onSubmit={handleLookSubmit}>
               <h2 className="character-heading" id="look-screen-title">
-                {text.lookHeading}
+                {showFaceScreen ? text.faceHeading : text.lookHeading}
               </h2>
               <div className="character-stage">
                 <img className="character-stage__art" src={characterArtImage} alt="" aria-hidden="true" />
@@ -640,71 +765,123 @@ function App() {
                     <CharacterPortrait3D
                       modelUrl={CHARACTER_MODEL_URLS[selectedGender]}
                       fallback={<CharacterPortrait gender={selectedGender} />}
+                      faceEditing={showFaceScreen}
                       appearance={appearance}
                     />
+                    {showFaceScreen && <span className="body-stage__hint" aria-hidden="true">{text.turnHint}</span>}
                   </span>
                   <span className="character-name" lang={language}>{text[selectedGender]}</span>
                 </div>
               </div>
 
-              {(
-                <fieldset className="body-group look-step">
-                  <legend className="body-group__title">{text.skinTone}</legend>
-                  <div className="color-swatches">
-                    {SKIN_TONES.map((tone, index) => (
-                      <label key={tone} className="color-swatch" style={{ backgroundColor: tone }}>
-                        <input
-                          type="radio"
-                          name="skinTone"
-                          value={tone}
-                          checked={skinTone === tone}
-                          onChange={() => setSkinTone(tone)}
-                          aria-label={text.skinToneOption.replace('{number}', String(index + 1))}
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              )}
+              {showFaceScreen ? (
+                <FacePanel
+                  values={faceSliders}
+                  labels={text}
+                  onChange={(id, value) => setFaceSliders((values) => ({ ...values, [id]: value }))}
+                  onRandom={() => setFaceSliders(randomFace())}
+                  onReset={() => setFaceSliders({})}
+                />
+              ) : (
+                <>
+                  <fieldset className="body-group look-step">
+                    <legend className="body-group__title">{text.heritage}</legend>
+                    <div className="choice-chips choice-chips--heritage">
+                      {HERITAGE_IDS.map((id) => (
+                        <label key={id} className="choice-chip">
+                          <input
+                            type="radio"
+                            name="heritage"
+                            value={id}
+                            checked={heritageId === id}
+                            onChange={() => setHeritageId(id)}
+                          />
+                          <span>{text[id]}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
 
-              {skinTone && (
-                <fieldset className="body-group look-step">
-                  <legend className="body-group__title">{text.hairColor}</legend>
-                  <div className="color-swatches">
-                    {HAIR_COLORS.map((hair) => (
-                      <label key={hair.id} className="color-swatch" style={{ backgroundColor: hair.swatch }}>
-                        <input
-                          type="radio"
-                          name="hairColor"
-                          value={hair.id}
-                          checked={hairColorId === hair.id}
-                          onChange={() => setHairColorId(hair.id)}
-                          aria-label={text[hair.id]}
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              )}
+                  {heritageId && (
+                    <fieldset className="body-group look-step">
+                      <legend className="body-group__title">{text.skinTone}</legend>
+                      <div className="color-swatches">
+                        {SKIN_TONES.map((tone, index) => (
+                          <label key={tone} className="color-swatch" style={{ backgroundColor: tone }}>
+                            <input
+                              type="radio"
+                              name="skinTone"
+                              value={tone}
+                              checked={skinTone === tone}
+                              onChange={() => setSkinTone(tone)}
+                              aria-label={text.skinToneOption.replace('{number}', String(index + 1))}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
 
-              {skinTone && hairColorId && (
-                <fieldset className="body-group look-step">
-                  <legend className="body-group__title">{text.eyeColor}</legend>
-                  <div className="color-swatches">
-                    {EYE_COLORS.map((eyes) => (
-                      <label key={eyes.id} className="color-swatch" style={{ backgroundColor: eyes.swatch }}>
-                        <input
-                          type="radio"
-                          name="eyeColor"
-                          value={eyes.id}
-                          checked={eyeColorId === eyes.id}
-                          onChange={() => setEyeColorId(eyes.id)}
-                          aria-label={text[eyes.id]}
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
+                  {skinTone && (
+                    <fieldset className="body-group look-step">
+                      <legend className="body-group__title">{text.hairColor}</legend>
+                      <div className="color-swatches">
+                        {HAIR_COLORS.map((hair) => (
+                          <label key={hair.id} className="color-swatch" style={{ backgroundColor: hair.swatch }}>
+                            <input
+                              type="radio"
+                              name="hairColor"
+                              value={hair.id}
+                              checked={hairColorId === hair.id}
+                              onChange={() => setHairColorId(hair.id)}
+                              aria-label={text[hair.id]}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
+
+                  {hairColorId && (
+                    <fieldset className="body-group look-step">
+                      <legend className="body-group__title">{text.browColor}</legend>
+                      <div className="color-swatches">
+                        {HAIR_COLORS.map((brows) => (
+                          <label key={brows.id} className="color-swatch" style={{ backgroundColor: brows.swatch }}>
+                            <input
+                              type="radio"
+                              name="browColor"
+                              value={brows.id}
+                              checked={browColorId === brows.id}
+                              onChange={() => setBrowColorId(brows.id)}
+                              aria-label={text[brows.id]}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
+
+                  {hairColorId && (
+                    <fieldset className="body-group look-step">
+                      <legend className="body-group__title">{text.eyeColor}</legend>
+                      <div className="color-swatches">
+                        {EYE_COLORS.map((eyes) => (
+                          <label key={eyes.id} className="color-swatch" style={{ backgroundColor: eyes.swatch }}>
+                            <input
+                              type="radio"
+                              name="eyeColor"
+                              value={eyes.id}
+                              checked={eyeColorId === eyes.id}
+                              onChange={() => setEyeColorId(eyes.id)}
+                              aria-label={text[eyes.id]}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
+                </>
               )}
 
               <button type="submit" className="enter-button character-continue" disabled={!appearanceChosen}>
@@ -712,7 +889,7 @@ function App() {
                 <span>{text.continueJourney}</span>
                 <span className="button-flourish" aria-hidden="true">✦</span>
               </button>
-              <button type="button" className="text-link screen-back" onClick={() => setShowLookScreen(false)}>
+              <button type="button" className="text-link screen-back" onClick={() => (showFaceScreen ? setShowFaceScreen(false) : setShowLookScreen(false))}>
                 {text.back}
               </button>
             </form>

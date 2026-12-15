@@ -1,3 +1,5 @@
+import { faceMorphs, type FaceSliderValues, type HeritageId } from './faceShape'
+
 export type Gender = 'woman' | 'man'
 
 /** One body slider. It runs from -1 to 1 and drives a pair of shape keys. */
@@ -77,6 +79,8 @@ export type BodyAppearance = {
   skinColor: string
   /** Average hair colour, or null for the model's own hair texture. */
   hairColor: string | null
+  /** Average eyebrow colour, or null for the model's own eyebrow texture. */
+  browColor: string | null
   /** Average iris colour, or null for the model's own eye texture. */
   eyeColor: string | null
   /** Uniform model scale, 1 is the default height. */
@@ -88,16 +92,22 @@ export type BodyAppearance = {
 export function bodyAppearance(
   skinColor: string,
   hairColorId: HairColorId,
+  /** Null: the eyebrows follow the hair. */
+  browColorId: HairColorId | null,
   eyeColorId: EyeColorId,
   values: BodySliderValues,
+  heritageId: HeritageId | null,
+  face: FaceSliderValues,
 ): BodyAppearance {
-  const morphs: Record<string, number> = {}
+  const morphs = faceMorphs(heritageId, face)
   for (const slider of BODY_SLIDERS) {
     const value = values[slider.id]
     if (slider.up) morphs[slider.up] = Math.max(value, 0) * (slider.upLimit ?? 1)
     if (slider.down) morphs[slider.down] = Math.max(-value, 0) * (slider.downLimit ?? 1)
   }
   const hairColor = HAIR_COLORS.find((hair) => hair.id === hairColorId)?.color ?? null
+  const brows = HAIR_COLORS.find((hair) => hair.id === browColorId)
+  const browColor = brows ? (brows.color ?? brows.swatch) : hairColor
   const eyeColor = EYE_COLORS.find((eyes) => eyes.id === eyeColorId)?.color ?? null
-  return { skinColor, hairColor, eyeColor, scale: 1 + values.height * HEIGHT_RANGE, morphs }
+  return { skinColor, hairColor, browColor, eyeColor, scale: 1 + values.height * HEIGHT_RANGE, morphs }
 }

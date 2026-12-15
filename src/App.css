@@ -418,13 +418,13 @@
   pointer-events: none;
 }
 
-.character-portrait-3d--full-body {
+.character-portrait-3d--turnable {
   cursor: grab;
   touch-action: pan-y;
   user-select: none;
 }
 
-.character-portrait-3d--full-body:active {
+.character-portrait-3d--turnable:active {
   cursor: grabbing;
 }
 
@@ -1087,6 +1087,142 @@
     opacity: 0;
     transform: scale(0.5);
   }
+}
+
+.choice-chips {
+  display: grid;
+  gap: 6px;
+}
+
+.choice-chips--heritage {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.choice-chips--parts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.choice-chip {
+  position: relative;
+  display: grid;
+  min-height: 38px;
+  place-items: center;
+  padding: 4px;
+  border: 1.5px solid rgba(120, 45, 34, 0.45);
+  border-radius: 4px;
+  background: rgba(255, 248, 233, 0.75);
+  color: #3e2a20;
+  cursor: pointer;
+  font-size: clamp(11.5px, 3.4vw, 14px);
+  text-align: center;
+}
+
+.choice-chip input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choice-chip:has(input:checked) {
+  border-color: #782d22;
+  background: #782d22;
+  color: #fff3dc;
+}
+
+.choice-chip:has(input:focus-visible) {
+  outline: 2px solid #762d20;
+  outline-offset: 2px;
+}
+
+/*
+ * Face editor: the portrait stays in view while the sliders scroll under it.
+ * The card clips without becoming a scroll container, which would stop that.
+ */
+.auth-card--face {
+  --face-width: min(56vw, 230px);
+  overflow: clip;
+}
+
+.auth-card--face .character-form {
+  gap: 0;
+}
+
+.auth-card--face .character-continue {
+  margin: 16px 0;
+}
+
+.auth-card--face .character-stage {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  width: 100%;
+  padding-block: 8px;
+  aspect-ratio: auto;
+  overflow: visible;
+  background: #f2e6c8;
+}
+
+.auth-card--face .character-stage__art,
+.auth-card--face .character-name {
+  display: none;
+}
+
+.auth-card--face .look-portrait {
+  position: relative;
+  inset: auto;
+  width: var(--face-width);
+  aspect-ratio: 3 / 4;
+  margin-inline: auto;
+  grid-template-rows: minmax(0, 1fr);
+  padding: 5px;
+  background: #fff8e9;
+  animation: none;
+}
+
+.auth-card--face .character-portrait {
+  position: relative;
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+.auth-card--face .body-stage__hint {
+  top: auto;
+  bottom: 6px;
+}
+
+.face-panel {
+  display: grid;
+  gap: 12px;
+}
+
+/* The parts stay right under the portrait. */
+.face-panel .choice-chips--parts {
+  position: sticky;
+  z-index: 2;
+  top: calc(var(--face-width) * 4 / 3 + 16px);
+  padding-bottom: 8px;
+  background: #f2e6c8;
+}
+
+.face-sliders {
+  align-content: start;
+  gap: 4px;
+}
+
+.face-sliders .body-slider {
+  grid-template-columns: 118px minmax(0, 1fr);
+  font-size: 13px;
+}
+
+.face-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
 }
 
 .body-reset,
