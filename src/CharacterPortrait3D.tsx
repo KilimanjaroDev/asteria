@@ -3,6 +3,7 @@ import type { Mesh } from 'three'
 import type { BodyAppearance, BodySliderId } from './bodyShape'
 import { createEveningScene, loadArch } from './eveningScene'
 import { createShaper } from './shapedMesh'
+import { createStance } from './stance'
 import { createUnderwear } from './underwear'
 import { createWobble } from './wobble'
 
@@ -420,6 +421,9 @@ export function CharacterPortrait3D({
         if (part) focusView.at += (part.at - focusView.at) * share
       }
 
+      /** Metres the relaxed stance raises the body, which the close-up follows. */
+      let bodyLift = 0
+
       /**
        * Places the full-body camera between the whole figure (0) and the face
        * (1), which sits in the upper part to leave room for the answers.
@@ -436,6 +440,7 @@ export function CharacterPortrait3D({
         const closeCamera = headPosition.clone().multiplyScalar(modelScale).add(new THREE.Vector3(...HEAD_TO_CAMERA))
         const closeTarget = headPosition.clone().multiplyScalar(modelScale).add(new THREE.Vector3(...HEAD_TO_TARGET))
         const closeDirection = closeCamera.sub(closeTarget).normalize()
+        closeTarget.y += bodyLift * modelScale
         const closeWidth = CLOSE_UP_WIDTH * (STEP_BACK_WIDTH / CLOSE_UP_WIDTH) ** back
         const closeHeight = closeWidth / camera.aspect
         closeTarget.y -= (0.5 - THREE.MathUtils.lerp(CLOSE_UP_HEAD_AT, STEP_BACK_HEAD_AT, back)) * closeHeight
@@ -480,6 +485,7 @@ export function CharacterPortrait3D({
         .filter((index): index is number => index !== undefined)
 
       const lidGap = createLidGap(THREE, body)
+      const stance = isFullBody && body instanceof THREE.SkinnedMesh ? createStance(THREE, model, body) : undefined
 
       // Upper arms, with the direction (about the depth axis) that lifts each one.
       const arms = [
@@ -694,6 +700,7 @@ export function CharacterPortrait3D({
 
         evening?.update(deltaSeconds, camera, closeUpProgress)
         mixer.update(deltaSeconds)
+        stance?.update(deltaSeconds)
       }
 
       /**
@@ -705,6 +712,15 @@ export function CharacterPortrait3D({
        */
       function draw() {
         const looks = appearanceRef.current
+        // Without the animation loop nothing wobbles: the shape is shown at once.
+        const wanted = prefersReducedMotion ? looks?.morphs : (shownMorphs ?? looks?.morphs)
+        if (wanted && wanted !== shape) {
+          shape = wanted
+          applyShape(shape)
+          underwear?.fit()
+          stance?.measure()
+        }
+
         // The portrait camera is fixed to the head, so only the full view scales.
         const modelScale = isFullBody ? (looks?.scale ?? 1) : 1
         const squash = wobble.squash()
@@ -713,6 +729,7 @@ export function CharacterPortrait3D({
           if (prefersReducedMotion) moveFocus(1)
           // With reduced motion the camera cuts instead of gliding.
           const progress = prefersReducedMotion ? Number(closeUpRef.current) : closeUpProgress
+          bodyLift = stance?.apply(easeInOut(progress), shownMorphs?.body_fat ?? looks?.morphs.body_fat ?? 0) ?? 0
           const back = prefersReducedMotion ? Number(stepBackRef.current) : stepBackProgress
           placeFullBodyCamera(easeInOut(progress), easeInOut(back), modelScale)
         } else {
@@ -737,14 +754,6 @@ export function CharacterPortrait3D({
         const wantedEyes = looks?.eyeColor ?? null
         if (wantedEyes !== dyedColor.eyes) applyDye('eyes', wantedEyes)
 
-        // Without the animation loop nothing wobbles: the shape is shown at once.
-        const wanted = prefersReducedMotion ? looks?.morphs : (shownMorphs ?? looks?.morphs)
-        if (wanted && wanted !== shape) {
-          shape = wanted
-          applyShape(shape)
-          underwear?.fit()
-        }
-
         // The blink goes on top of what the mixer wrote, and comes off again
         // after the frame.
         const overlay = new Map<number, number>()
@@ -766,10 +775,12 @@ export function CharacterPortrait3D({
           }
         }
 
-        spreadArms(looks?.armSpread ?? 0)
+        // The stance places the arms itself.
+        spreadArms(stance ? 0 : (looks?.armSpread ?? 0))
         renderer.render(scene, camera)
         // Like the blink, the lift must not be there when the mixer runs again.
         for (const { bone, animated } of arms) bone.quaternion.copy(animated)
+        stance?.restore()
         for (const [index, value] of animated) bodyInfluences[index] = value
       }
 
