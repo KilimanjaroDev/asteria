@@ -99,8 +99,8 @@ const translations = {
     goalQuestion: 'What is yours?',
     selfGrowth: 'Personal growth',
     fitness: 'Physical fitness',
-    knowledge: 'Knowledge and intellect',
-    career: 'Career and wealth',
+    knowledge: 'Knowledge',
+    career: 'Wealth',
     discipline: 'Discipline',
     harmony: 'Inner harmony',
     pathOf: 'Path of the',
@@ -184,8 +184,8 @@ const translations = {
     goalQuestion: 'Яка твоя?',
     selfGrowth: 'Саморозвиток',
     fitness: 'Фізична форма',
-    knowledge: 'Знання та інтелект',
-    career: 'Кар’єра та багатство',
+    knowledge: 'Знання',
+    career: 'Багатство',
     discipline: 'Дисципліна',
     harmony: 'Внутрішня гармонія',
     pathOf: 'Шлях',
@@ -580,7 +580,7 @@ function App() {
                       appearance={appearance}
                     />
                   </span>
-                  <span className="character-name">{text[selectedGender]}</span>
+                  <span className="character-name" lang={language}>{text[selectedGender]}</span>
                 </div>
               </div>
 
@@ -680,7 +680,7 @@ function App() {
                             partnerSide={gender === 'man' ? 'right' : 'left'}
                           />
                         </span>
-                        <span className="character-name">{text[gender]}</span>
+                        <span className="character-name" lang={language}>{text[gender]}</span>
                       </button>
                     )
                   })}

@@ -65,7 +65,7 @@ const CLOSE_UP_WIDTH = 0.36
 const CLOSE_UP_HEAD_AT = 0.36
 /** Radians of turn per CSS pixel of horizontal drag. */
 const DRAG_TURN = 0.012
-/** How fast a released figure turns back to face the camera (1/s). */
+/** How fast the figure turns to face the camera for the close-up (1/s). */
 const TURN_BACK_RATE = 3
 
 /** Seconds the camera takes between the full figure and the face. */
@@ -516,8 +516,8 @@ export function CharacterPortrait3D({
           nextBlinkAt = time + (Math.random() < DOUBLE_BLINK_CHANCE ? 0.3 : randomBetween(BLINK_GAP))
         }
 
-        if (dragPointer === undefined && turn !== 0) {
-          // Turn back the short way round.
+        if (isCloseUp && turn !== 0) {
+          // Turn to the player the short way round.
           turn = Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.exp(-TURN_BACK_RATE * deltaSeconds)
           if (Math.abs(turn) < 0.001) turn = 0
         }
@@ -542,6 +542,7 @@ export function CharacterPortrait3D({
           const progress = prefersReducedMotion ? Number(closeUpRef.current) : closeUpProgress
           placeFullBodyCamera(easeInOut(progress), modelScale)
         }
+        if (prefersReducedMotion && closeUpRef.current) turn = 0
         model.rotation.y = turn
         const wantedSkin = looks?.skinColor ?? SKIN_COLOR
         if (wantedSkin !== skinColor) {
@@ -628,7 +629,7 @@ export function CharacterPortrait3D({
       // Without the animation loop, changes are drawn when they happen.
       if (prefersReducedMotion) redrawRef.current = draw
 
-      // Swipe sideways to turn the figure; it turns back when let go.
+      // Swipe sideways to turn the figure; it stays the way it was left.
       function onPointerDown(event: PointerEvent) {
         if (closeUpRef.current || dragPointer !== undefined || (event.pointerType === 'mouse' && event.button !== 0)) return
         dragPointer = event.pointerId
@@ -644,10 +645,6 @@ export function CharacterPortrait3D({
       function onPointerUp(event: PointerEvent) {
         if (event.pointerId !== dragPointer) return
         dragPointer = undefined
-        if (prefersReducedMotion) {
-          turn = 0
-          draw()
-        }
       }
       if (isFullBody) {
         container.addEventListener('pointerdown', onPointerDown)

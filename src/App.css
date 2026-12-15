@@ -363,6 +363,21 @@
   line-height: 1.25;
 }
 
+/* Same lettering as the path names; the wordmark font has no Cyrillic. */
+.character-name:lang(en) {
+  font-family: 'Chomsky', Georgia, serif;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.character-name:lang(uk) {
+  font-family: 'Ruslan Display', Georgia, serif;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
 .character-continue {
   width: 100%;
   margin-top: 0;
@@ -1243,6 +1258,10 @@
 }
 
 @media (max-width: 360px) {
+  .character-name:lang(uk) {
+    font-size: 14px;
+  }
+
   .goal-option__name {
     font-size: 13px;
   }
