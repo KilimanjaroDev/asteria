@@ -352,38 +352,6 @@ function Crest() {
   return <div className="crest" role="img" aria-label="Asteria coat of arms" />
 }
 
-function CharacterPortrait({ gender }: { gender: Gender }) {
-  const isWoman = gender === 'woman'
-
-  return (
-    <svg
-      className={`character-portrait__art character-portrait__art--${gender}`}
-      viewBox="20 0 120 160"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <rect width="160" height="160" fill="#f3e5c9" />
-      <path
-        className="character-portrait__garment"
-        d="M14 160c4-37 25-54 50-59h32c25 5 46 22 50 59Z"
-      />
-      {isWoman && (
-        <path d="M38 81c-6-38 10-62 42-62s48 24 42 62l-8 43-16-8H56l-16 8Z" fill="#704126" />
-      )}
-      <path d="M49 61c0-25 13-39 31-39s31 14 31 39v29c0 25-13 41-31 41S49 115 49 90Z" fill="#e5b18a" />
-      {!isWoman && (
-        <path d="M48 62c-1-26 13-42 32-42s33 16 32 42l-12-10-15 2-15-6-12 12Z" fill="#5a3825" />
-      )}
-      {isWoman && (
-        <path d="M47 61c3-25 15-38 33-38s30 13 33 38l-12-10-10 3-12-9-17 11Z" fill="#704126" />
-      )}
-      <path d="M62 78h6m24 0h6" fill="none" stroke="#573a2b" strokeLinecap="round" strokeWidth="3" />
-      <path d="m80 85-3 10h6" fill="none" stroke="#b97859" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
-      <path d="M72 105c5 4 11 4 16 0" fill="none" stroke="#8e4f43" strokeLinecap="round" strokeWidth="2" />
-    </svg>
-  )
-}
-
 function EyeIcon({ hidden }: { hidden: boolean }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -668,7 +636,6 @@ function App() {
               <div className="body-stage">
                 <CharacterPortrait3D
                   modelUrl={CHARACTER_MODEL_URLS[selectedGender]}
-                  fallback={<CharacterPortrait gender={selectedGender} />}
                   framing="fullBody"
                   closeUp={showGoalScreen}
                   stepBack={showStatsScreen}
@@ -747,7 +714,6 @@ function App() {
                   <span className="character-portrait">
                     <CharacterPortrait3D
                       modelUrl={CHARACTER_MODEL_URLS[selectedGender]}
-                      fallback={<CharacterPortrait gender={selectedGender} />}
                       faceEditing={showFaceScreen}
                       appearance={appearance}
                     />
@@ -899,7 +865,6 @@ function App() {
                         <span className="character-portrait">
                           <CharacterPortrait3D
                             modelUrl={CHARACTER_MODEL_URLS[gender]}
-                            fallback={<CharacterPortrait gender={gender} />}
                             partnerSide={gender === 'man' ? 'right' : 'left'}
                           />
                         </span>

@@ -315,12 +315,6 @@
   background: #f3e5c9;
 }
 
-.character-portrait__art {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
 .character-portrait-3d {
   position: relative;
   display: block;
@@ -343,17 +337,58 @@
   opacity: 1;
 }
 
-.character-portrait-3d.is-ready .character-portrait__art {
+/* Until the figure is loaded: the evening sky, with the crest shimmering in it. */
+.loading-sky {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: linear-gradient(to bottom, #040a20, #12254c);
+  transition: opacity 400ms ease, visibility 0s 400ms;
+}
+
+.character-portrait-3d.is-ready .loading-sky {
   opacity: 0;
-  transition: opacity 400ms ease;
+  visibility: hidden;
 }
 
-.character-portrait__art--woman .character-portrait__garment {
-  fill: #8c3d32;
+.loading-sky__crest {
+  position: relative;
+  width: min(56%, 190px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  -webkit-mask: url('../img/logo_1.png') center / contain no-repeat;
+  mask: url('../img/logo_1.png') center / contain no-repeat;
 }
 
-.character-portrait__art--man .character-portrait__garment {
-  fill: #365264;
+/* Two equal bands of colour slide by one band, so the loop has no seam. Only a
+   transform moves, which stays smooth while the models load. */
+.loading-sky__crest::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 600%;
+  background: repeating-linear-gradient(
+    to right,
+    #f4d394 0%,
+    #e79a8b 10%,
+    #a98be0 20%,
+    #6fa8ee 30%,
+    #7fd6c8 40%,
+    #f4d394 50%
+  );
+  animation: crest-shimmer 7s linear infinite;
+  content: '';
+}
+
+.character-portrait-3d.is-ready .loading-sky__crest::before {
+  animation: none;
+}
+
+@keyframes crest-shimmer {
+  from {
+    transform: translateX(-50%);
+  }
 }
 
 .character-name {
@@ -679,9 +714,10 @@
   stroke-width: 1.4;
 }
 
-.body-stage .character-portrait__art {
-  position: absolute;
-  inset: 0;
+/* Over the full screen the crest sits in the part above the controls. */
+.body-stage .loading-sky {
+  padding-bottom: 190px;
+  background: linear-gradient(to bottom, #040a20, #12254c 60%, #081026);
 }
 
 .body-stage__hint {
@@ -1952,6 +1988,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .loading-sky__crest::before,
   .brand,
   .couple-art,
   .character-stage__art,

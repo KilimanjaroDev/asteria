@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Mesh } from 'three'
 import type { BodyAppearance, BodySliderId } from './bodyShape'
 import { createEveningScene, loadArch } from './eveningScene'
 import { createShaper } from './shapedMesh'
+import { createLegPress } from './legPress'
 import { createStance } from './stance'
 import { createUnderwear } from './underwear'
 import { createWobble } from './wobble'
@@ -11,8 +12,6 @@ type ScreenSide = 'left' | 'right'
 
 type CharacterPortrait3DProps = {
   modelUrl: string
-  /** Shown until the model is ready, and kept if WebGL or loading fails. */
-  fallback: ReactNode
   /**
    * Where the other character stands on screen. Portraits that have one
    * now and then turn to each other and smile, at the same moment.
@@ -314,7 +313,6 @@ function createLidGap(THREE: typeof import('three'), body: Mesh) {
 
 export function CharacterPortrait3D({
   modelUrl,
-  fallback,
   partnerSide,
   framing = 'portrait',
   closeUp = false,
@@ -512,7 +510,8 @@ export function CharacterPortrait3D({
       // The draft has no skin material yet.
       const skin = new THREE.MeshStandardMaterial({ color: SKIN_COLOR, roughness: 0.6 })
       body.material = skin
-      const underwear = body instanceof THREE.SkinnedMesh ? createUnderwear(THREE, body, skin, isWoman ? 'woman' : 'man') : undefined
+      const legPress = stance ? createLegPress(THREE) : undefined
+      const underwear = body instanceof THREE.SkinnedMesh ? createUnderwear(THREE, body, skin, isWoman ? 'woman' : 'man', legPress) : undefined
       if (isFullBody) {
         renderer.shadowMap.enabled = true
         renderer.shadowMap.type = THREE.PCFShadowMap
@@ -729,7 +728,9 @@ export function CharacterPortrait3D({
           if (prefersReducedMotion) moveFocus(1)
           // With reduced motion the camera cuts instead of gliding.
           const progress = prefersReducedMotion ? Number(closeUpRef.current) : closeUpProgress
-          bodyLift = stance?.apply(easeInOut(progress), shownMorphs?.body_fat ?? looks?.morphs.body_fat ?? 0) ?? 0
+          const fat = shownMorphs?.body_fat ?? looks?.morphs.body_fat ?? 0
+          bodyLift = stance?.apply(easeInOut(progress), fat) ?? 0
+          if (stance) legPress?.set(stance.hipsMiddle, stance.kneesMiddle, fat)
           const back = prefersReducedMotion ? Number(stepBackRef.current) : stepBackProgress
           placeFullBodyCamera(easeInOut(progress), easeInOut(back), modelScale)
         } else {
@@ -906,8 +907,8 @@ export function CharacterPortrait3D({
     }
 
     start(host).catch((error: unknown) => {
-      // Keep the drawn portrait when WebGL or the model is unavailable.
-      console.warn('3D portrait unavailable, showing the drawn portrait instead.', error)
+      // The sky with the crest stays when WebGL or the model is unavailable.
+      console.warn('3D portrait unavailable, showing the crest instead.', error)
     })
 
     return () => {
@@ -922,7 +923,10 @@ export function CharacterPortrait3D({
       ref={hostRef}
       className={`character-portrait-3d${framing === 'fullBody' || faceEditing ? ' character-portrait-3d--turnable' : ''}${closeUp ? ' character-portrait-3d--close-up' : ''}${isReady ? ' is-ready' : ''}`}
     >
-      {fallback}
+      {/* Shown until the figure is ready: the night sky with the shimmering crest. */}
+      <span className="loading-sky" aria-hidden="true">
+        <span className="loading-sky__crest" />
+      </span>
     </span>
   )
 }

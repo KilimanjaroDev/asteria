@@ -1,4 +1,5 @@
 import type * as ThreeModule from 'three'
+import type { LegPress } from './legPress'
 
 type Three = typeof ThreeModule
 
@@ -121,6 +122,7 @@ export function createUnderwear(
   body: ThreeModule.SkinnedMesh,
   skinMaterial: ThreeModule.Material,
   wearer: 'man' | 'woman',
+  legPress?: LegPress,
 ): Underwear {
   const skin = body.geometry
   const index = skin.index
@@ -142,8 +144,9 @@ export function createUnderwear(
       float band;
       if ((${zones}) && cut(vRestPoint, band) < -${SKIN_UNDERLAP}) discard;`,
     )}`
+    legPress?.patch(shader)
   }
-  skinMaterial.customProgramCacheKey = () => `skin-${wearer}`
+  skinMaterial.customProgramCacheKey = () => `skin-${wearer}-${Boolean(legPress)}`
 
   // Vertices are doubled along texture seams; the cloth has no seams there.
   const pointOf = new Map<string, number>()
@@ -224,8 +227,9 @@ export function createUnderwear(
       shade *= 1.0 - ribs * (0.07 + 0.12 * rib * fine) - 0.25 * smoothstep(0.002, 0.0, abs(band - 0.026));
       diffuseColor.rgb *= shade;`,
     )}`
+    legPress?.patch(shader)
   }
-  material.customProgramCacheKey = () => `underwear-${wearer}`
+  material.customProgramCacheKey = () => `underwear-${wearer}-${Boolean(legPress)}`
 
   const cloth = new THREE.SkinnedMesh(geometry, material)
   cloth.name = 'Underwear'

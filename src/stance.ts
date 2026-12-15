@@ -22,6 +22,9 @@ export type Stance = {
    * how far the body was raised, in the model's metres.
    */
   apply: (closeUp: number, fat: number) => number
+  /** The middle between the hip joints and between the knees, as last posed. */
+  hipsMiddle: ThreeModule.Vector3
+  kneesMiddle: ThreeModule.Vector3
   /** Gives the bones back as the clip left them. */
   restore: () => void
 }
@@ -34,7 +37,7 @@ const HAND_SECONDS = 1.5
 const HAND_ON_HIP_CHANCE = 0.55
 
 /** Metres from the middle to each ankle, for a slim and for the heaviest body. */
-const FOOT_SPREAD: Range = [0.115, 0.185]
+const FOOT_SPREAD: Range = [0.115, 0.165]
 /** Metres the hips move over the standing leg. */
 const HIP_SHIFT = 0.05
 /** Radians the hips tilt, the chest tilts back, and both turn. */
@@ -46,6 +49,22 @@ const LEG_REACH = 0.997
 /** Metres the free foot stands in front of the other. */
 const FOOT_STEP = 0.035
 const TOES_OUT = 0.1
+
+/** Metres from the skin to the middle of the wrist, the knuckles and the fingers of a hand resting on it. */
+const WRIST_CLEARANCE = 0.034
+const KNUCKLE_CLEARANCE = 0.021
+const FINGER_CLEARANCE = 0.0145
+
+/**
+ * How far a finger joint may turn from its relaxed place, in radians: towards
+ * the palm, and (the knuckle only) a little back. Fingers never bend backwards.
+ */
+const FINGER_BEND = 0.75
+const KNUCKLE_BACK = 0.15
+/** Metres the palm may lift off the hip to make room for the fingers. */
+const PALM_LIFT = 0.03
+/** How far the thumb may swing out of the way at its root. */
+const THUMB_SWING = 0.5
 
 /** Radians each finger joint bends when the hand hangs. */
 const FINGER_CURL = { index: 0.16, middle: 0.22, ring: 0.28, pinky: 0.3 } as const
@@ -139,6 +158,8 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
         lower: placeOf(foot).distanceTo(placeOf(calf)),
         footPlace: placeOf(foot),
         footTurn: turnOf(foot),
+        thighPlace: placeOf(thigh),
+        thighTurn: turnOf(thigh),
       },
     ]
   })
@@ -161,6 +182,9 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
         return bone ? [{ bone, curl }] : []
       }),
     )
+    const digits = ['thumb', ...Object.keys(FINGER_CURL)].map((finger) =>
+      [1, 2, 3].flatMap((joint) => find(`${finger}_0${joint}_${suffix}`) ?? []),
+    )
     return [
       {
         side,
@@ -171,6 +195,9 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
         fingers,
         palm,
         joints,
+        digits,
+        /** From the wrist to the knuckles. */
+        palmLength: middle.position.length(),
         upper: placeOf(lowerarm).distanceTo(placeOf(upperarm)),
         lower: placeOf(hand).distanceTo(placeOf(lowerarm)),
         onHip: { from: 0, to: 0, age: 1, seconds: HAND_SECONDS } as Tween,
@@ -200,9 +227,14 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
   const widths = new Float32Array(32)
   const sideDepths = new Float32Array(32)
   const sliceAt = (y: number) => clamp(Math.floor((y - LOW) / SLICE), 0, widths.length - 1)
+  /** Changes evenly with the heights, so nothing that rests on it jumps. */
   function widthBetween(low: number, high: number) {
-    let width = 0
-    for (let slice = sliceAt(low); slice <= sliceAt(high); slice += 1) width = Math.max(width, widths[slice])
+    const last = widths.length - 1
+    const from = clamp((low - LOW) / SLICE - 0.5, 0, last - 0.001)
+    const to = clamp((high - LOW) / SLICE - 0.5, 0, last - 0.001)
+    const widthAt = (slice: number) => lerp(widths[Math.floor(slice)], widths[Math.floor(slice) + 1], slice % 1)
+    let width = Math.max(widthAt(from), widthAt(to))
+    for (let slice = Math.ceil(from); slice <= to; slice += 1) width = Math.max(width, widths[slice])
     return width
   }
   function measure() {
@@ -216,6 +248,62 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
       widths[slice] = x
       sideDepths[slice] = place.getZ(vertex)
     }
+    measureHip()
+  }
+
+  // How far the hip and thigh stand out at each height and depth, from its triangles
+  // (the two sides are alike; the left one is read).
+  const CELL = 0.015
+  const HIP_LOW = restPelvis.y - 0.36
+  const HIP_BACK = restPelvis.z - 0.3
+  const ROWS = 40
+  const COLUMNS = 42
+  const hipOut = new Float32Array(ROWS * COLUMNS)
+  const isTrunk = new Set(trunk)
+  const bodyIndex = body.geometry.index
+  const hipTriangles: [number, number, number][] = []
+  for (let i = 0; bodyIndex && i < bodyIndex.count; i += 3) {
+    const triangle: [number, number, number] = [bodyIndex.getX(i), bodyIndex.getX(i + 1), bodyIndex.getX(i + 2)]
+    const isHip = triangle.every((vertex) => {
+      const y = restPlace.getY(vertex)
+      return isTrunk.has(vertex) && restPlace.getX(vertex) > 0 && y > HIP_LOW - 0.1 && y < HIP_LOW + ROWS * CELL + 0.2
+    })
+    if (isHip) hipTriangles.push(triangle)
+  }
+  function measureHip() {
+    hipOut.fill(0)
+    const place = body.geometry.attributes.position
+    for (const [a, b, c] of hipTriangles) {
+      const size = Math.max(
+        Math.hypot(place.getY(a) - place.getY(b), place.getZ(a) - place.getZ(b)),
+        Math.hypot(place.getY(b) - place.getY(c), place.getZ(b) - place.getZ(c)),
+        Math.hypot(place.getY(c) - place.getY(a), place.getZ(c) - place.getZ(a)),
+      )
+      const steps = Math.min(Math.ceil(size / (CELL * 0.6)), 8)
+      for (let i = 0; i <= steps; i += 1) {
+        for (let j = 0; i + j <= steps; j += 1) {
+          const u = i / steps
+          const v = j / steps
+          const w = 1 - u - v
+          const row = Math.round((place.getY(a) * u + place.getY(b) * v + place.getY(c) * w - HIP_LOW) / CELL)
+          const column = Math.round((place.getZ(a) * u + place.getZ(b) * v + place.getZ(c) * w - HIP_BACK) / CELL)
+          if (row < 0 || row >= ROWS || column < 0 || column >= COLUMNS) continue
+          const cell = row * COLUMNS + column
+          hipOut[cell] = Math.max(hipOut[cell], place.getX(a) * u + place.getX(b) * v + place.getX(c) * w)
+        }
+      }
+    }
+  }
+  /** Metres from the middle to the side of the hip at a height and depth. */
+  function hipSurface(y: number, z: number) {
+    const row = clamp((y - HIP_LOW) / CELL, 0, ROWS - 1.001)
+    const column = clamp((z - HIP_BACK) / CELL, 0, COLUMNS - 1.001)
+    const cell = Math.floor(row) * COLUMNS + Math.floor(column)
+    return lerp(
+      lerp(hipOut[cell], hipOut[cell + 1], column % 1),
+      lerp(hipOut[cell + COLUMNS], hipOut[cell + COLUMNS + 1], column % 1),
+      row % 1,
+    )
   }
   measure()
 
@@ -224,7 +312,7 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
     ...(spine as Bone[]),
     neck,
     ...legs.flatMap(({ thigh, calf, foot }) => [thigh, calf, foot]),
-    ...arms.flatMap(({ upperarm, lowerarm, hand, joints }) => [upperarm, lowerarm, hand, ...joints.map(({ bone }) => bone)]),
+    ...arms.flatMap(({ upperarm, lowerarm, hand, joints, digits }) => [upperarm, lowerarm, hand, ...joints.map(({ bone }) => bone), ...digits[0]]),
   ].map((bone) => ({ bone, turn: bone.quaternion.clone(), place: bone.position.clone() }))
 
   /** Which leg carries the weight: the left one (1) or the right one (-1). */
@@ -267,6 +355,57 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
     setTurn(arm.hand, basis(fingers, palm).multiply(basis(arm.fingers, arm.palm).invert()))
   }
 
+  /** Moves a point beside the body out of the hip and the thigh, as they are posed now. Returns how far. */
+  function keepOut(point: ThreeModule.Vector3, side: Side, clearance: number) {
+    const before = point.x
+    const leg = legs.find((other) => other.side === side) ?? legs[0]
+    const parts = [
+      { bone: pelvis as Bone, place: restPelvis, turn: restPelvisTurn },
+      { bone: leg.thigh, place: leg.thighPlace, turn: leg.thighTurn },
+    ]
+    for (const { bone, place, turn } of parts) {
+      // Into the rest shape, where the surface was measured, and back.
+      const moved = turnOf(bone).multiply(turn.clone().invert())
+      const now = placeOf(bone)
+      point.sub(now).applyQuaternion(moved.clone().invert()).add(place)
+      // Above its joint the thigh no longer shapes the body; that is the hip's part.
+      const above = bone === leg.thigh ? Math.max(point.y - place.y, 0) : 0
+      point.x = side * Math.max(point.x * side, hipSurface(point.y, point.z) + clearance - above)
+      point.sub(place).applyQuaternion(moved).add(now)
+    }
+    return (point.x - before) * side
+  }
+
+  /** Where a finger's joint ends. Bones run along their own Y axis. */
+  function endOf(digit: Bone[], joint: number) {
+    const bone = digit[joint]
+    const length = digit[joint + 1]?.position.length() ?? bone.position.length() * 0.8
+    return new THREE.Vector3(0, length, 0).applyQuaternion(turnOf(bone)).add(placeOf(bone))
+  }
+  /** How deep the hand, without its thumb, is in the body. */
+  function handDepth({ side, digits }: (typeof arms)[number]) {
+    let depth = 0
+    for (const digit of digits.slice(1)) {
+      depth = Math.max(depth, keepOut(placeOf(digit[0]), side, KNUCKLE_CLEARANCE))
+      digit.forEach((_, joint) => {
+        depth = Math.max(depth, keepOut(endOf(digit, joint), side, FINGER_CLEARANCE))
+      })
+    }
+    return depth
+  }
+
+  /** Swings the thumb, at its root only, out of the body. */
+  function freeThumb({ side, digits }: (typeof arms)[number]) {
+    const [root] = digits[0]
+    if (!root) return
+    const start = placeOf(root)
+    const tip = endOf(digits[0], digits[0].length - 1)
+    const freeTip = tip.clone()
+    if (keepOut(freeTip, side, FINGER_CLEARANCE) < 0.0005) return
+    const swing = new THREE.Quaternion().setFromUnitVectors(tip.sub(start).normalize(), freeTip.sub(start).normalize())
+    turnBy(root, new THREE.Quaternion().rotateTowards(swing, THUMB_SWING))
+  }
+
   function hangArm(arm: (typeof arms)[number], hipX: number, fat: number) {
     const { side, upperarm, lowerarm, hand, upper, lower } = arm
     const shoulder = placeOf(upperarm)
@@ -277,36 +416,107 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
     const elbowX = shoulderX + Math.sin(out) * upper
     const wristY = shoulder.y - upper - lower
     const handRoom = widthBetween(wristY - 0.14, wristY + 0.1) + hipX * side + 0.035
-    const lowOut = clamp(Math.asin(clamp((handRoom - elbowX) / lower, -0.1, 0.8)), -0.06, out + 0.25) + sway
+    let lowOut = clamp(Math.asin(clamp((handRoom - elbowX) / lower, -0.1, 0.8)), -0.06, out + 0.25) + sway
 
     aim(upperarm, lowerarm, new THREE.Vector3(side * Math.sin(out), -Math.cos(out), -0.07).normalize())
-    aim(lowerarm, hand, new THREE.Vector3(side * Math.sin(lowOut), -Math.cos(lowOut), 0.24).normalize())
-    turnHand(
-      arm,
-      new THREE.Vector3(side * Math.sin(lowOut) * 0.4, -1, 0.14),
-      new THREE.Vector3(-side, 0, -0.35),
-    )
+    const placeHand = () => {
+      aim(lowerarm, hand, new THREE.Vector3(side * Math.sin(lowOut), -Math.cos(lowOut), 0.24).normalize())
+      turnHand(
+        arm,
+        new THREE.Vector3(side * Math.sin(lowOut) * 0.4, -1, 0.14),
+        new THREE.Vector3(-side, 0, -0.35),
+      )
+    }
+    for (const { bone, curl } of arm.joints) bone.quaternion.multiply(turnAbout(1, 0, 0, curl))
+    placeHand()
+    // The fingers keep their relaxed bend. If they would touch the body, the
+    // whole forearm opens until they hang beside it.
+    for (let round = 0; round < 3; round += 1) {
+      const depth = handDepth(arm)
+      if (depth < 0.0005) break
+      lowOut += depth / (lower + 0.07)
+      placeHand()
+    }
+
+    freeThumb(arm)
   }
 
   function putHandOnHip(arm: (typeof arms)[number], pelvisPlace: ThreeModule.Vector3, pelvisTurn: ThreeModule.Quaternion) {
+    const relaxed = arm.digits.map((digit) => digit.map((bone) => bone.quaternion.clone()))
+    // Where the hip stands out under the fingers, the palm lifts off a little.
+    let lift = 0
+    for (let round = 0; round < 4; round += 1) {
+      arm.digits.forEach((digit, i) => digit.forEach((bone, joint) => bone.quaternion.copy(relaxed[i][joint])))
+      layHand(arm, pelvisPlace, pelvisTurn, lift)
+      const depth = handDepth(arm)
+      if (depth < 0.002) break
+      lift = Math.min(lift + depth, PALM_LIFT)
+    }
+    freeThumb(arm)
+  }
+
+  function layHand(
+    arm: (typeof arms)[number],
+    pelvisPlace: ThreeModule.Vector3,
+    pelvisTurn: ThreeModule.Quaternion,
+    lift: number,
+  ) {
     const { side, upperarm, lowerarm, hand, upper, lower } = arm
-    // The hip bone's crest, on the present surface of the body.
-    const y = restPelvis.y + 0.06
-    const slice = sliceAt(y)
-    const contact = new THREE.Vector3(side * widthBetween(y - 0.03, y + 0.03), y, clamp(sideDepths[slice], -0.02, 0.05))
-    // Beside it: the palm lies on the hip, so the wrist is above and behind.
-    contact.add(step.set(side * 0.03, 0.045, -0.06))
-    contact.sub(restPelvis).applyQuaternion(pelvisTurn).add(pelvisPlace)
+    const pelvisBack = pelvisTurn.clone().invert()
+    /** To and from the upright hips, where the surface was measured. */
+    const toHip = (place: ThreeModule.Vector3) => place.sub(pelvisPlace).applyQuaternion(pelvisBack).add(restPelvis)
+    const fromHip = (place: ThreeModule.Vector3) => place.sub(restPelvis).applyQuaternion(pelvisTurn).add(pelvisPlace)
+    const onSurface = (y: number, z: number, clearance: number) =>
+      new THREE.Vector3(side * (hipSurface(y, z) + clearance), y, z)
+
+    // The palm lies on the hip bone's crest, so the wrist is above and behind it.
+    const y = restPelvis.y + 0.105
+    const z = clamp(sideDepths[sliceAt(restPelvis.y + 0.06)], -0.02, 0.05) - 0.06
+    const wrist = onSurface(y, z, WRIST_CLEARANCE + lift * 0.5)
+    const knuckles = onSurface(y - arm.palmLength * 0.5, z + arm.palmLength * 0.85, KNUCKLE_CLEARANCE + lift)
+    // The palm faces the skin under its middle.
+    const midY = (wrist.y + knuckles.y) / 2
+    const midZ = (wrist.z + knuckles.z) / 2
+    const rise = (hipSurface(midY + 0.03, midZ) - hipSurface(midY - 0.03, midZ)) / 0.06
+    const palm = new THREE.Vector3(-side, clamp(rise, -0.6, 0.6), 0).applyQuaternion(pelvisTurn)
+    const fingers = knuckles.sub(wrist).applyQuaternion(pelvisTurn).normalize()
+    fromHip(wrist)
 
     const shoulder = placeOf(upperarm)
-    const elbow = bendPoint(shoulder, contact, upper, lower, new THREE.Vector3(side, 0.1, -0.55))
+    const elbow = bendPoint(shoulder, wrist, upper, lower, new THREE.Vector3(side, 0.1, -0.55))
     aim(upperarm, lowerarm, elbow.sub(shoulder).normalize())
-    aim(lowerarm, hand, contact.sub(placeOf(lowerarm)).normalize())
-    turnHand(arm, new THREE.Vector3(-side * 0.12, -0.5, 0.85), new THREE.Vector3(-side, -0.1, -0.15))
+    aim(lowerarm, hand, wrist.sub(placeOf(lowerarm)).normalize())
+    turnHand(arm, fingers, palm)
+
+    // Each finger bends towards the palm until it meets the skin, joint by joint.
+    for (const digit of arm.digits.slice(1)) {
+      digit.forEach((bone, joint) => {
+        const start = placeOf(bone)
+        const end = endOf(digit, joint)
+        const along = end.clone().sub(start).normalize()
+        const inward = arm.palm.clone().applyQuaternion(turnOf(hand))
+        const hinge = along.clone().cross(inward).normalize()
+        const target = toHip(end.clone())
+        target.x = 0
+        keepOut(fromHip(target), side, FINGER_CLEARANCE)
+        const wanted = target.sub(start)
+        wanted.addScaledVector(hinge, -wanted.dot(hinge)).normalize()
+        const bend = Math.atan2(along.clone().cross(wanted).dot(hinge), along.dot(wanted))
+        turnBy(
+          bone,
+          new THREE.Quaternion().setFromAxisAngle(hinge, clamp(bend, joint === 0 ? -KNUCKLE_BACK : 0, FINGER_BEND)),
+        )
+      })
+    }
   }
+
+  const hipsMiddle = new THREE.Vector3()
+  const kneesMiddle = new THREE.Vector3()
 
   return {
     measure,
+    hipsMiddle,
+    kneesMiddle,
     update(deltaSeconds) {
       time += deltaSeconds
       weight.age += deltaSeconds
@@ -357,9 +567,12 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
         setTurn(leg.foot, leg.footTurn.clone().premultiply(turnAbout(0, 1, 0, leg.side * TOES_OUT)))
       })
 
+      hipsMiddle.copy(placeOf(legs[0].thigh)).add(placeOf(legs[1].thigh)).multiplyScalar(0.5)
+      kneesMiddle.copy(placeOf(legs[0].calf)).add(placeOf(legs[1].calf)).multiplyScalar(0.5)
+
       const pelvisTurn = turnOf(pelvis).multiply(restPelvisTurn.clone().invert())
       for (const arm of arms) {
-        const chain = [arm.upperarm, arm.lowerarm, arm.hand]
+        const chain = [...new Set([arm.upperarm, arm.lowerarm, arm.hand, ...arm.digits.flat()])]
         const start = chain.map((bone) => bone.quaternion.clone())
         const onHip = tweenValue(arm.onHip)
         hangArm(arm, hips.x, fat)
@@ -368,9 +581,6 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
           chain.forEach((bone, i) => bone.quaternion.copy(start[i]))
           putHandOnHip(arm, hips, pelvisTurn)
           chain.forEach((bone, i) => bone.quaternion.copy(hanging[i].slerp(bone.quaternion, onHip)))
-        }
-        for (const { bone, curl } of arm.joints) {
-          bone.quaternion.multiply(turnAbout(1, 0, 0, curl * (1 - 0.5 * onHip)))
         }
       }
       return hips.y - restPelvis.y
