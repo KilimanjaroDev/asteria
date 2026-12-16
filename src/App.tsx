@@ -484,6 +484,8 @@ function App() {
   }, [heritageId, skinTone, hairColorId, browColorId, eyeColorId, bodySliders, faceSliders])
   const [playerName, setPlayerName] = useState('')
   const [notice, setNotice] = useState('')
+  /** Holder of the knife that hangs on the stone of the arch. */
+  const stoneRef = useRef<HTMLDivElement>(null)
   const musicRef = useRef<HTMLAudioElement>(null)
   const language: Language = navigator.language.toLowerCase().startsWith('uk') ? 'uk' : 'en'
   const text = translations[language]
@@ -712,6 +714,7 @@ function App() {
                   closeUp={showGoalScreen}
                   stepBack={showStatsScreen}
                   focus={bodyPart}
+                  stoneRef={stoneRef}
                   appearance={appearance}
                 />
                 {!showGoalScreen && <p className="body-stage__hint" aria-hidden="true">{text.bodyHint}</p>}
@@ -771,10 +774,13 @@ function App() {
                 <span>{text.continueJourney}</span>
                 <span className="button-flourish" aria-hidden="true">✦</span>
               </button>
-              <BackButton
-                label={text.back}
-                onClick={showStatsScreen ? handleStatsBack : showGoalScreen ? handleGoalBack : () => setShowBodyScreen(false)}
-              />
+              {showGoalScreen ? (
+                <BackButton label={text.back} onClick={showStatsScreen ? handleStatsBack : handleGoalBack} />
+              ) : (
+                <div ref={stoneRef} className="stone-back">
+                  <BackButton label={text.back} onClick={() => setShowBodyScreen(false)} />
+                </div>
+              )}
             </form>
           ) : showLookScreen && selectedGender ? (
             <form className="character-form" onSubmit={handleLookSubmit}>

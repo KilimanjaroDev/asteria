@@ -7,6 +7,7 @@ import noseImage from '../img/face/nose.webp'
 import shapeImage from '../img/face/shape.webp'
 import { pulse } from './cardPulse'
 import { FACE_PARTS, type FacePartId, type FaceSliderId, type FaceSliderValues } from './faceShape'
+import { RandomButton } from './RandomButton'
 import { ResetButton } from './ResetButton'
 
 const PART_IMAGES: Record<FacePartId, string> = {
@@ -69,15 +70,7 @@ export function FacePanel({ values, labels, onChange, onRandom, onReset }: FaceP
         ))}
       </div>
       <div className="face-panel__actions">
-        <button type="button" className="magic-reset" onClick={onRandom}>
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path
-              fillRule="evenodd"
-              d="M6 2H18Q22 2 22 6V18Q22 22 18 22H6Q2 22 2 18V6Q2 2 6 2ZM7.500 5.500A2 2 0 1 0 7.500 9.500 2 2 0 1 0 7.500 5.500ZM12 10A2 2 0 1 0 12 14 2 2 0 1 0 12 10ZM16.500 14.500A2 2 0 1 0 16.500 18.500 2 2 0 1 0 16.500 14.500Z"
-            />
-          </svg>
-          <span>{labels.randomFace}</span>
-        </button>
+        <RandomButton label={labels.randomFace} onClick={onRandom} />
         <ResetButton label={labels.resetFace} disabled={Object.values(values).every((value) => value === 0)} onClick={onReset} />
       </div>
     </div>

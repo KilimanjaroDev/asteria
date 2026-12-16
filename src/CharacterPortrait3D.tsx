@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { Mesh } from 'three'
 import type { BodyAppearance, BodySliderId } from './bodyShape'
 import { createEveningScene, loadArch } from './eveningScene'
@@ -43,6 +43,8 @@ type CharacterPortrait3DProps = {
   faceEditing?: boolean
   /** Full-body view only: the part being shaped, which the camera moves in on. */
   focus?: BodySliderId
+  /** Full-body view only: an element of the page that is kept on a stone of the arch. */
+  stoneRef?: RefObject<HTMLElement | null>
   /** Colours, height, face and body shape. Changes apply without reloading. */
   appearance?: BodyAppearance
 }
@@ -108,6 +110,10 @@ const POKE_TIME = 260
 const POKE_DISTANCE = 6
 /** Push that a turn of one radian gives to soft flesh. */
 const TURN_PUSH = 0.3
+/** Middle of the square block at the foot of the left column, in metres. */
+const STONE = [-0.72, 0.22, -0.32] as const
+/** CSS pixels the element on the stone keeps from the sides and the controls. */
+const STONE_MARGIN = 34
 /** Metres across the close-up, whatever the shape of the view. */
 const CLOSE_UP_WIDTH = 0.36
 /** Height of the head in the close-up, from the top (0) to the bottom (1). */
@@ -325,6 +331,7 @@ export function CharacterPortrait3D({
   turnable = false,
   faceEditing = false,
   focus,
+  stoneRef,
   appearance,
 }: CharacterPortrait3DProps) {
   const hostRef = useRef<HTMLSpanElement>(null)
@@ -470,6 +477,19 @@ export function CharacterPortrait3D({
         camera.position.copy(target).addScaledVector(direction, distance)
         camera.lookAt(target)
         camera.updateProjectionMatrix()
+      }
+
+      const stonePoint = new THREE.Vector3()
+      /** Moves the page's element along with the stone, but never out of reach. */
+      function placeOnStone() {
+        const element = stoneRef?.current
+        if (!element) return
+        const { clientWidth: width, clientHeight: height } = container
+        stonePoint.set(...STONE).project(camera)
+        const x = Math.max(((stonePoint.x + 1) / 2) * width, STONE_MARGIN)
+        const y = Math.min(((1 - stonePoint.y) / 2) * height, height - FULL_BODY_BOTTOM - STONE_MARGIN)
+        element.style.left = `${x.toFixed(1)}px`
+        element.style.top = `${y.toFixed(1)}px`
       }
 
       // Meshes with face shape keys: the body carries the animation, the
@@ -859,6 +879,7 @@ export function CharacterPortrait3D({
         // The stance places the arms itself.
         spreadArms(stance ? 0 : (looks?.armSpread ?? 0))
         renderer.render(scene, camera)
+        if (isFullBody) placeOnStone()
         // Like the blink, the lift must not be there when the mixer runs again.
         for (const { bone, animated } of arms) bone.quaternion.copy(animated)
         stance?.restore()
@@ -1004,7 +1025,7 @@ export function CharacterPortrait3D({
       cleanup()
       setIsReady(false)
     }
-  }, [modelUrl, partnerSide, framing])
+  }, [modelUrl, partnerSide, framing, stoneRef])
 
   return (
     <span
