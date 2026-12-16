@@ -89,6 +89,7 @@
 }
 
 .text-link:focus-visible,
+.screen-back:focus-visible,
 .visibility-toggle:focus-visible,
 .social-button:focus-visible,
 .character-option:focus-visible {
@@ -504,6 +505,7 @@
 }
 
 .auth-card--body .text-link,
+.auth-card--body .screen-back,
 .auth-card--body .prototype-notice {
   color: var(--goal-ink);
 }
@@ -1356,6 +1358,136 @@
   }
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The type of appearance: attribute cards that are pressed as a whole. */
+.heritage-panel {
+  display: grid;
+  gap: 10px;
+  margin-top: -14px;
+}
+
+.heritage-panel__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.heritage-panel__top .body-group__title {
+  margin: 0;
+}
+
+.heritage-reset {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1.5px solid #c99b52;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fff6e0, #ecd6ab);
+  box-shadow: 0 2px 4px rgba(57, 34, 21, 0.25);
+  color: #3e2a20;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+
+.heritage-reset svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  transition: transform 300ms ease;
+}
+
+.heritage-reset:active:not(:disabled) svg {
+  transform: rotate(180deg);
+}
+
+.heritage-reset:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.heritage-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.heritage-card {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 54px;
+  padding: 6px;
+  box-shadow:
+    inset 0 0 0 2px #fff6e0,
+    inset 0 0 0 3px var(--path-color),
+    0 3px 0 #a87d45,
+    0 5px 8px rgba(57, 34, 21, 0.3);
+  cursor: pointer;
+}
+
+.heritage-card--european { --path-color: #3a5c9e; }
+.heritage-card--african { --path-color: #a06a14; }
+.heritage-card--eastAsian { --path-color: #a33a2c; }
+.heritage-card--southAsian { --path-color: #7a4f9a; }
+.heritage-card--middleEastern { --path-color: #2f7f7a; }
+.heritage-card--latin { --path-color: #4f7a35; }
+
+.heritage-card:has(input:checked) {
+  border-color: #ffe2a0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--path-color) 88%, #fff), color-mix(in srgb, var(--path-color) 80%, #000));
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--path-color) 70%, #000),
+    inset 0 0 0 3px #ffe2a0,
+    0 3px 0 #a87d45,
+    0 0 12px 3px rgba(240, 165, 60, 0.75);
+  color: #fff6e0;
+}
+
+.heritage-card:has(input:focus-visible) {
+  outline: 2px solid #762d20;
+  outline-offset: 3px;
+}
+
+.heritage-card input {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.heritage-card__name {
+  max-width: 100%;
+  text-align: center;
+}
+
+.heritage-card__name:lang(en) {
+  font-family: 'Chomsky', Georgia, serif;
+  font-size: min(23px, 14.5cqw);
+  line-height: 1.1;
+}
+
+.heritage-card__name:lang(uk) {
+  font-family: 'Ruslan Display', Georgia, serif;
+  font-size: min(15px, 9.3cqw);
+  line-height: 1.15;
+}
+
 .choice-chips {
   display: grid;
   gap: 6px;
@@ -1493,7 +1625,36 @@
 }
 
 .screen-back {
+  display: grid;
   justify-self: center;
+  place-items: center;
+  width: 60px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #7c3428;
+  cursor: pointer;
+}
+
+.screen-back svg {
+  width: 42px;
+  height: 23px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-width: 0.8;
+  transition: transform 160ms ease;
+}
+
+.screen-back:hover svg,
+.screen-back:active svg {
+  transform: translateX(-5px);
+}
+
+/* Closer rows, so that the knife is in view without scrolling. */
+.auth-card--look:not(.auth-card--body) .screen-back {
+  margin-top: -10px;
 }
 
 .name-prompt {

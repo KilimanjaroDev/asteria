@@ -6,10 +6,12 @@ import backgroundMusic from '../sounds/main_1.mp3'
 import { CharacterPortrait3D } from './CharacterPortrait3D'
 import { PathEmblem } from './PathEmblem'
 import { GOALS, type GoalId } from './goals'
+import { BackButton } from './BackButton'
 import { BodyPanel } from './BodyPanel'
 import { FacePanel } from './FacePanel'
+import { HeritagePanel } from './HeritagePanel'
 import { HAIR_STYLE_IDS, hairUrl, type HairStyleId } from './hairStyles'
-import { HERITAGES, HERITAGE_IDS, randomFace, type FaceSliderValues, type HeritageId } from './faceShape'
+import { HERITAGES, randomFace, type FaceSliderValues, type HeritageId } from './faceShape'
 import { StatsPanel } from './StatsPanel'
 import { NO_STAT_POINTS, changeStat, freeStatPoints, type StatPoints } from './stats'
 import {
@@ -74,7 +76,8 @@ const translations = {
     lookHeading: 'Your appearance',
     bodyHeading: 'Shape your body',
     randomBody: 'Random',
-    heritage: 'Heritage',
+    heritage: 'Appearance Type',
+    resetHeritage: 'Reset',
     hairStyle: 'Hairstyle',
     hairStyles: {
       long01: 'Long and loose',
@@ -242,7 +245,8 @@ const translations = {
     lookHeading: 'Твоя зовнішність',
     bodyHeading: 'Твоя статура',
     randomBody: 'Навмання',
-    heritage: 'Типаж',
+    heritage: 'Тип зовнішності',
+    resetHeritage: 'Скинути',
     hairStyle: 'Зачіска',
     hairStyles: {
       long01: 'Довге розпущене',
@@ -258,9 +262,9 @@ const translations = {
     },
     european: 'Європейський',
     african: 'Африканський',
-    eastAsian: 'Східноазійський',
-    southAsian: 'Південноазійський',
-    middleEastern: 'Близькосхідний',
+    eastAsian: 'Східно\u00ADазійський',
+    southAsian: 'Південно\u00ADазійський',
+    middleEastern: 'Близько\u00ADсхідний',
     latin: 'Латино\u00ADамериканський',
     browColor: 'Колір брів',
     faceHeading: 'Риси обличчя',
@@ -412,8 +416,8 @@ function App() {
   const [isRegistering, setIsRegistering] = useState(false)
   const [showNameScreen, setShowNameScreen] = useState(false)
   const [showCharacterScreen, setShowCharacterScreen] = useState(false)
-  // Character creation: gender screen, then the appearance screen (heritage, then
-  // the colours, one after another), then the face editor, then the body screen. The goal question
+  // Character creation: gender screen, then the type of appearance, then the
+  // hairstyle and colours (one after another), then the face editor, then the body screen. The goal question
   // keeps the body screen's 3D view, so its camera can glide to the face.
   const [selectedGender, setSelectedGender] = useState<Gender | null>(null)
   const [heritageId, setHeritageId] = useState<HeritageId | null>(null)
@@ -424,6 +428,7 @@ function App() {
   const [browColorId, setBrowColorId] = useState<HairColorId | null>(null)
   const [eyeColorId, setEyeColorId] = useState<EyeColorId | null>(null)
   const [showLookScreen, setShowLookScreen] = useState(false)
+  const [showDetailsScreen, setShowDetailsScreen] = useState(false)
   const [showFaceScreen, setShowFaceScreen] = useState(false)
   const [faceSliders, setFaceSliders] = useState<FaceSliderValues>({})
   const [showBodyScreen, setShowBodyScreen] = useState(false)
@@ -451,7 +456,8 @@ function App() {
       faceSliders,
     )
   }, [heritageId, skinTone, hairColorId, browColorId, eyeColorId, bodySliders, faceSliders])
-  const appearanceChosen = heritageId !== null && hairStyleId !== null && skinTone !== null && hairColorId !== null && eyeColorId !== null
+  // The type of appearance may be left out: the standard one is a choice too.
+  const appearanceChosen = hairStyleId !== null && skinTone !== null && hairColorId !== null && eyeColorId !== null
   const [playerName, setPlayerName] = useState('')
   const [notice, setNotice] = useState('')
   const musicRef = useRef<HTMLAudioElement>(null)
@@ -459,8 +465,8 @@ function App() {
   const text = translations[language]
 
   useLayoutEffect(() => {
-    if (showFaceScreen || showBodyScreen || showGoalScreen) window.scrollTo(0, 0)
-  }, [showFaceScreen, showBodyScreen, showGoalScreen])
+    if (showLookScreen || showBodyScreen || showGoalScreen) window.scrollTo(0, 0)
+  }, [showLookScreen, showDetailsScreen, showFaceScreen, showBodyScreen, showGoalScreen])
 
   function showPrototypeMessage(message: string) {
     setNotice(message)
@@ -557,10 +563,17 @@ function App() {
 
   function handleLookSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!appearanceChosen) return
-    if (showFaceScreen) setShowBodyScreen(true)
+    if (showDetailsScreen && !appearanceChosen) return
+    if (!showDetailsScreen) setShowDetailsScreen(true)
+    else if (showFaceScreen) setShowBodyScreen(true)
     else setShowFaceScreen(true)
     setNotice('')
+  }
+
+  function handleLookBack() {
+    if (showFaceScreen) setShowFaceScreen(false)
+    else if (showDetailsScreen) setShowDetailsScreen(false)
+    else setShowLookScreen(false)
   }
 
   function handleBodySliderChange(id: BodySliderId, value: number) {
@@ -728,15 +741,18 @@ function App() {
                 <span>{text.continueJourney}</span>
                 <span className="button-flourish" aria-hidden="true">✦</span>
               </button>
-              <button type="button" className="text-link screen-back" onClick={showStatsScreen ? handleStatsBack : showGoalScreen ? handleGoalBack : () => setShowBodyScreen(false)}>
-                {text.back}
-              </button>
+              <BackButton
+                label={text.back}
+                onClick={showStatsScreen ? handleStatsBack : showGoalScreen ? handleGoalBack : () => setShowBodyScreen(false)}
+              />
             </form>
           ) : showLookScreen && selectedGender ? (
             <form className="character-form" onSubmit={handleLookSubmit}>
-              <h2 className="character-heading" id="look-screen-title">
-                {showFaceScreen ? text.faceHeading : text.lookHeading}
-              </h2>
+              {showDetailsScreen && (
+                <h2 className={showFaceScreen ? 'character-heading' : 'visually-hidden'} id="look-screen-title">
+                  {showFaceScreen ? text.faceHeading : text.lookHeading}
+                </h2>
+              )}
               <div className="character-stage">
                 <img className="character-stage__art" src={characterArtImage} alt="" aria-hidden="true" />
                 <div className="look-portrait">
@@ -761,45 +777,33 @@ function App() {
                   onRandom={() => setFaceSliders(randomFace())}
                   onReset={() => setFaceSliders({})}
                 />
+              ) : !showDetailsScreen ? (
+                <HeritagePanel
+                  value={heritageId}
+                  language={language}
+                  labels={text}
+                  onSelect={setHeritageId}
+                  onReset={() => setHeritageId(null)}
+                />
               ) : (
                 <>
                   <fieldset className="body-group look-step">
-                    <legend className="body-group__title">{text.heritage}</legend>
+                    <legend className="body-group__title">{text.hairStyle}</legend>
                     <div className="choice-chips choice-chips--heritage">
-                      {HERITAGE_IDS.map((id) => (
+                      {HAIR_STYLE_IDS[selectedGender].map((id) => (
                         <label key={id} className="choice-chip">
                           <input
                             type="radio"
-                            name="heritage"
+                            name="hairStyle"
                             value={id}
-                            checked={heritageId === id}
-                            onChange={() => setHeritageId(id)}
+                            checked={hairStyleId === id}
+                            onChange={() => setHairStyleId(id)}
                           />
-                          <span>{text[id]}</span>
+                          <span>{text.hairStyles[id]}</span>
                         </label>
                       ))}
                     </div>
                   </fieldset>
-
-                  {heritageId && (
-                    <fieldset className="body-group look-step">
-                      <legend className="body-group__title">{text.hairStyle}</legend>
-                      <div className="choice-chips choice-chips--heritage">
-                        {HAIR_STYLE_IDS[selectedGender].map((id) => (
-                          <label key={id} className="choice-chip">
-                            <input
-                              type="radio"
-                              name="hairStyle"
-                              value={id}
-                              checked={hairStyleId === id}
-                              onChange={() => setHairStyleId(id)}
-                            />
-                            <span>{text.hairStyles[id]}</span>
-                          </label>
-                        ))}
-                      </div>
-                    </fieldset>
-                  )}
 
                   {hairStyleId && (
                     <fieldset className="body-group look-step">
@@ -883,14 +887,12 @@ function App() {
                 </>
               )}
 
-              <button type="submit" className="enter-button character-continue" disabled={!appearanceChosen}>
+              <button type="submit" className="enter-button character-continue" disabled={showDetailsScreen && !appearanceChosen}>
                 <span className="button-flourish" aria-hidden="true">✦</span>
                 <span>{text.continueJourney}</span>
                 <span className="button-flourish" aria-hidden="true">✦</span>
               </button>
-              <button type="button" className="text-link screen-back" onClick={() => (showFaceScreen ? setShowFaceScreen(false) : setShowLookScreen(false))}>
-                {text.back}
-              </button>
+              <BackButton label={text.back} onClick={handleLookBack} />
             </form>
           ) : showCharacterScreen ? (
             <form className="character-form" onSubmit={handleCharacterSubmit}>
