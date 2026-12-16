@@ -34,6 +34,8 @@ type CharacterPortrait3DProps = {
    * leaving the lower part of the view to a panel.
    */
   stepBack?: boolean
+  /** Portrait only: a swipe turns the character all the way round. */
+  turnable?: boolean
   /**
    * Portrait only: the camera moves in to the face, the character looks at the
    * player, and a swipe turns the head and shoulders.
@@ -320,6 +322,7 @@ export function CharacterPortrait3D({
   framing = 'portrait',
   closeUp = false,
   stepBack = false,
+  turnable = false,
   faceEditing = false,
   focus,
   appearance,
@@ -332,6 +335,7 @@ export function CharacterPortrait3D({
   const wearHairRef = useRef<(() => void) | undefined>(undefined)
   const closeUpRef = useRef(closeUp)
   const stepBackRef = useRef(stepBack)
+  const turnableRef = useRef(turnable)
   const faceEditingRef = useRef(faceEditing)
   const focusRef = useRef(focus)
   /** Draws a frame now; set while the animation loop is not running. */
@@ -350,10 +354,11 @@ export function CharacterPortrait3D({
   useEffect(() => {
     closeUpRef.current = closeUp
     stepBackRef.current = stepBack
+    turnableRef.current = turnable
     faceEditingRef.current = faceEditing
     focusRef.current = focus
     redrawRef.current?.()
-  }, [closeUp, stepBack, faceEditing, focus])
+  }, [closeUp, stepBack, turnable, faceEditing, focus])
 
   useEffect(() => {
     const host = hostRef.current
@@ -718,9 +723,9 @@ export function CharacterPortrait3D({
         randomActions[index].reset().play()
       }
 
-      /** The player may turn the whole figure, and the portrait while editing the face. */
+      /** The player may turn the whole figure, and the portrait while choosing the hair or editing the face. */
       function canTurn() {
-        return isFullBody ? !closeUpRef.current : faceEditingRef.current
+        return isFullBody ? !closeUpRef.current : turnableRef.current || faceEditingRef.current
       }
 
       function update(deltaSeconds: number) {
@@ -1004,7 +1009,7 @@ export function CharacterPortrait3D({
   return (
     <span
       ref={hostRef}
-      className={`character-portrait-3d${framing === 'fullBody' || faceEditing ? ' character-portrait-3d--turnable' : ''}${closeUp ? ' character-portrait-3d--close-up' : ''}${isReady ? ' is-ready' : ''}`}
+      className={`character-portrait-3d${framing === 'fullBody' || turnable || faceEditing ? ' character-portrait-3d--turnable' : ''}${closeUp ? ' character-portrait-3d--close-up' : ''}${isReady ? ' is-ready' : ''}`}
     >
       {/* Shown until the figure is ready: the night sky with the shimmering crest. */}
       <span className="loading-sky" aria-hidden="true">

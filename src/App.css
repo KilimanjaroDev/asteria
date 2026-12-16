@@ -281,7 +281,7 @@
   cursor: pointer;
   font-family: Georgia, 'Times New Roman', serif;
   text-align: center;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition: border-color 140ms ease, box-shadow 180ms ease, color 140ms ease;
 }
 
 .character-option--man {
@@ -296,12 +296,45 @@
   border-color: #8c5a3e;
 }
 
+/* The chosen card lights up in the colours of the Continue button. */
 .character-option.is-selected {
-  border-color: #782d22;
-  background: rgba(255, 248, 233, 0.96);
+  z-index: 1;
+  border-color: #ffe2a0;
+  background: linear-gradient(180deg, #963c30, #6c231b);
   box-shadow:
-    inset 0 0 0 2px rgba(120, 45, 34, 0.24),
-    0 2px 6px rgba(57, 34, 21, 0.2);
+    0 0 0 2px #782d22,
+    0 0 18px 6px rgba(245, 170, 60, 0.85);
+  color: #fff3dc;
+}
+
+.character-option.is-selected .character-portrait {
+  border-color: #ffe2a0;
+}
+
+/* The other one steps back, but can still be chosen. */
+.character-options:has(.is-selected) .character-option:not(.is-selected) .character-portrait {
+  filter: grayscale(0.55) opacity(0.65);
+}
+
+/* Light and ring of the pulse (see cardPulse). */
+.character-option::before,
+.character-option::after {
+  position: absolute;
+  border-radius: inherit;
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+}
+
+.character-option::before {
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 60%, rgba(255, 251, 233, 0.9) 0%, rgba(255, 205, 104, 0.6) 45%, rgba(255, 190, 96, 0) 85%);
+}
+
+.character-option::after {
+  inset: -2px;
+  border: 2px solid #ffe2a0;
+  box-shadow: 0 0 14px 3px rgba(255, 200, 104, 0.9);
 }
 
 .character-portrait {
@@ -1368,25 +1401,25 @@
   white-space: nowrap;
 }
 
-/* The type of appearance: attribute cards that are pressed as a whole. */
-.heritage-panel {
+/* Attribute cards that are pressed as a whole, to pick one of several options. */
+.magic-choices {
   display: grid;
   gap: 10px;
   margin-top: -14px;
 }
 
-.heritage-panel__top {
+.magic-choices__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-.heritage-panel__top .body-group__title {
+.magic-choices__top .body-group__title {
   margin: 0;
 }
 
-.heritage-reset {
+.magic-reset {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -1403,29 +1436,29 @@
   font-size: 13px;
 }
 
-.heritage-reset svg {
+.magic-reset svg {
   width: 18px;
   height: 18px;
   fill: currentColor;
   transition: transform 300ms ease;
 }
 
-.heritage-reset:active:not(:disabled) svg {
+.magic-reset:active:not(:disabled) svg {
   transform: rotate(180deg);
 }
 
-.heritage-reset:disabled {
+.magic-reset:disabled {
   cursor: default;
   opacity: 0.45;
 }
 
-.heritage-cards {
+.magic-cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
-.heritage-card {
+.magic-card {
   grid-template-columns: minmax(0, 1fr);
   min-height: 54px;
   padding: 6px;
@@ -1437,14 +1470,14 @@
   cursor: pointer;
 }
 
-.heritage-card--european { --path-color: #3a5c9e; }
-.heritage-card--african { --path-color: #a06a14; }
-.heritage-card--eastAsian { --path-color: #a33a2c; }
-.heritage-card--southAsian { --path-color: #7a4f9a; }
-.heritage-card--middleEastern { --path-color: #2f7f7a; }
-.heritage-card--latin { --path-color: #4f7a35; }
+.magic-card:nth-child(6n + 1) { --path-color: #3a5c9e; }
+.magic-card:nth-child(6n + 2) { --path-color: #a06a14; }
+.magic-card:nth-child(6n + 3) { --path-color: #a33a2c; }
+.magic-card:nth-child(6n + 4) { --path-color: #7a4f9a; }
+.magic-card:nth-child(6n + 5) { --path-color: #2f7f7a; }
+.magic-card:nth-child(6n + 6) { --path-color: #4f7a35; }
 
-.heritage-card:has(input:checked) {
+.magic-card:has(input:checked) {
   border-color: #ffe2a0;
   background: linear-gradient(180deg, color-mix(in srgb, var(--path-color) 88%, #fff), color-mix(in srgb, var(--path-color) 80%, #000));
   box-shadow:
@@ -1455,12 +1488,12 @@
   color: #fff6e0;
 }
 
-.heritage-card:has(input:focus-visible) {
+.magic-card:has(input:focus-visible) {
   outline: 2px solid #762d20;
   outline-offset: 3px;
 }
 
-.heritage-card input {
+.magic-card input {
   position: absolute;
   z-index: 1;
   inset: 0;
@@ -1471,70 +1504,89 @@
   cursor: pointer;
 }
 
-.heritage-card__name {
+.magic-card__name {
   max-width: 100%;
   text-align: center;
 }
 
-.heritage-card__name:lang(en) {
+.magic-card__name:lang(en) {
   font-family: 'Chomsky', Georgia, serif;
   font-size: min(23px, 14.5cqw);
   line-height: 1.1;
 }
 
-.heritage-card__name:lang(uk) {
+.magic-card__name:lang(uk) {
   font-family: 'Ruslan Display', Georgia, serif;
   font-size: min(15px, 9.3cqw);
   line-height: 1.15;
 }
 
-.choice-chips {
-  display: grid;
-  gap: 6px;
-}
-
-.choice-chips--heritage {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.choice-chips--parts {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.choice-chip {
-  position: relative;
-  display: grid;
-  min-height: 38px;
-  place-items: center;
-  padding: 4px;
-  border: 1.5px solid rgba(120, 45, 34, 0.45);
-  border-radius: 4px;
-  background: rgba(255, 248, 233, 0.75);
-  color: #3e2a20;
-  cursor: pointer;
-  font-size: clamp(11.5px, 3.4vw, 14px);
-  text-align: center;
-}
-
-.choice-chip input {
-  position: absolute;
-  inset: 0;
+/*
+ * Hair: the portrait gives up height, so that the styles and both rows of
+ * colours are in view together with the hair that they change.
+ */
+.auth-card--hair .character-stage {
   width: 100%;
+  height: clamp(200px, 100svh - 568px, 480px);
+  aspect-ratio: auto;
+}
+
+/* Only the flowers: the couple would look out cut off beside the small frame. */
+.auth-card--hair .character-stage__art {
+  -webkit-mask: linear-gradient(90deg, #000 13%, transparent 17% 83%, #000 87%);
+  mask: linear-gradient(90deg, #000 13%, transparent 17% 83%, #000 87%);
+}
+
+.auth-card--hair .look-portrait {
+  inset: 4px 0 2px;
+  width: max-content;
+  height: calc(100% - 6px);
+  margin-inline: auto;
+  grid-template-rows: minmax(0, 1fr);
+  padding: 5px;
+  animation: none;
+}
+
+.auth-card--hair .character-portrait {
+  position: relative;
+  width: auto;
   height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
 }
 
-.choice-chip:has(input:checked) {
-  border-color: #782d22;
-  background: #782d22;
-  color: #fff3dc;
+.auth-card--hair .character-name {
+  display: none;
 }
 
-.choice-chip:has(input:focus-visible) {
-  outline: 2px solid #762d20;
-  outline-offset: 2px;
+.auth-card--hair .body-stage__hint {
+  top: auto;
+  bottom: 6px;
+  animation: hint-out 900ms ease-in 5s forwards;
+}
+
+.auth-card--hair .character-form {
+  gap: 10px;
+}
+
+.auth-card--hair .magic-choices {
+  gap: 8px;
+  margin-top: -4px;
+}
+
+.auth-card--hair .magic-cards {
+  gap: 8px;
+}
+
+.auth-card--hair .magic-reset {
+  min-height: 32px;
+}
+
+.auth-card--hair .magic-card {
+  min-height: 40px;
+  padding: 3px 6px;
+}
+
+.auth-card--hair .body-group {
+  gap: 0;
 }
 
 /*
@@ -1544,6 +1596,12 @@
 .auth-card--face {
   --face-width: min(56vw, 230px);
   overflow: clip;
+}
+
+/* Over the plain ground of the portrait, which would cut them off. */
+.auth-card--face .card-corner {
+  z-index: 3;
+  pointer-events: none;
 }
 
 .auth-card--face .character-form {
@@ -1588,23 +1646,126 @@
   aspect-ratio: auto;
 }
 
-.auth-card--face .body-stage__hint {
-  top: auto;
-  bottom: 6px;
-}
-
 .face-panel {
   display: grid;
   gap: 12px;
 }
 
 /* The parts stay right under the portrait. */
-.face-panel .choice-chips--parts {
+.face-panel .face-parts {
   position: sticky;
   z-index: 2;
   top: calc(var(--face-width) * 4 / 3 + 16px);
   padding-bottom: 8px;
   background: #f2e6c8;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.face-panel .magic-card {
+  min-height: 40px;
+  padding: 3px 5px;
+}
+
+.face-panel .magic-card__name:lang(uk) {
+  font-size: min(15px, 14cqw);
+}
+
+/* One more magic button, in the corner beside the portrait, whatever room there is. */
+.stat-card.face-scan-button {
+  --path-color: #782d22;
+
+  position: absolute;
+  right: 0;
+  bottom: 8px;
+  width: min(44px, (100% - var(--face-width)) / 2 - 3px);
+  min-height: 0;
+  aspect-ratio: 1;
+  padding: 0;
+}
+
+.face-scan-button:focus-visible {
+  outline: 2px solid #762d20;
+  outline-offset: 3px;
+}
+
+.face-scan-button svg {
+  width: 64%;
+  fill: currentColor;
+}
+
+.face-scan {
+  width: min(100% - 24px, 400px);
+  max-height: calc(100dvh - 24px);
+  padding: 18px;
+  border: 2px solid #782d22;
+  border-radius: 6px;
+  background: #f2e6c8;
+  color: #3e2a20;
+  font-family: Georgia, 'Times New Roman', serif;
+  text-align: center;
+}
+
+.face-scan[open] {
+  display: grid;
+  gap: 12px;
+}
+
+.face-scan::backdrop {
+  background: rgba(20, 12, 10, 0.75);
+}
+
+.face-scan__mirror {
+  position: relative;
+  width: min(100%, 48dvh);
+  aspect-ratio: 3 / 4;
+  margin-inline: auto;
+  overflow: hidden;
+  border: 2px solid #a87d45;
+  background: linear-gradient(to bottom, #040a20, #12254c);
+}
+
+.face-scan__mirror video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.face-scan__oval {
+  position: absolute;
+  inset: 12% 17%;
+  border: 3px solid #ffe2a0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 100vmax rgba(20, 12, 10, 0.45);
+}
+
+.face-scan__mirror.is-reading .face-scan__oval {
+  animation: face-reading 700ms ease-in-out infinite alternate;
+}
+
+@keyframes face-reading {
+  to {
+    border-color: #fff;
+    filter: drop-shadow(0 0 10px #ffc868);
+  }
+}
+
+.face-scan__hint,
+.face-scan__privacy {
+  margin: 0;
+  line-height: 1.35;
+}
+
+.face-scan__hint {
+  min-height: 2.7em;
+  font-size: 15px;
+}
+
+.face-scan__privacy {
+  font-size: 12px;
+  font-style: italic;
 }
 
 .face-sliders {
