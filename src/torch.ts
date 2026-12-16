@@ -20,7 +20,7 @@ const LEAN = 0.16
 
 const LIGHT_COLOR = 0xff9348
 /** Kept low: the torch should be felt on the skin, not seen. */
-const LIGHT_POWER = 0.42
+const LIGHT_POWER = 0.47
 const HALO_OPACITY = 0.3
 
 const ASH_COUNT = 40
@@ -46,18 +46,19 @@ float noise(vec2 p) {
 
 void main() {
   float y = vUv.y;
-  // Rising noise bends the flame, more towards the tip.
-  float bend = noise(vec2(vUv.x * 2.5, y * 2.6 - time * 1.9)) - 0.5;
-  float lick = noise(vec2(vUv.x * 6.0 + 9.0, y * 5.0 - time * 3.4)) - 0.5;
-  float x = (vUv.x - 0.5) * 2.0 + (bend * 0.9 + lick * 0.45) * y;
-  float width = 0.62 * pow(max(1.0 - y, 0.0), 0.75) * smoothstep(-0.12, 0.2, y);
-  float body = 1.0 - abs(x) / max(width, 0.001);
-  body -= max(lick, 0.0) * y * 1.1;
-  float alpha = smoothstep(0.0, 0.35, body) * smoothstep(0.0, 0.06, y);
-  float heat = clamp(body * 1.25 - y * 0.55, 0.0, 1.0);
-  vec3 color = mix(vec3(0.86, 0.24, 0.05), vec3(1.0, 0.62, 0.16), smoothstep(0.0, 0.45, heat));
-  color = mix(color, vec3(1.0, 0.93, 0.66), smoothstep(0.4, 0.95, heat));
-  gl_FragColor = vec4(color, alpha * 0.95);
+  // Rising noise bends the flame and tears it, more towards the tip.
+  float bend = noise(vec2(vUv.x * 1.5, y * 2.2 - time * 1.7)) - 0.5;
+  float curl = noise(vec2(vUv.x * 5.0 + 9.0, y * 4.5 - time * 3.1)) - 0.5;
+  float wisp = noise(vec2(vUv.x * 11.0 + 4.0, y * 8.0 - time * 4.6));
+  float x = (vUv.x - 0.5) * 2.0 + (bend * 0.8 + curl * 0.4) * y;
+  float width = 0.1 + 0.36 * smoothstep(0.0, 0.22, y) * (1.0 - smoothstep(0.2, 0.95, y));
+  float heat = exp(-x * x / (width * width)) * (1.15 - y * 0.75);
+  heat -= (wisp * 0.45 + curl * 0.5 + 0.1) * smoothstep(0.1, 0.9, y);
+  // Nothing may reach the edges of the plane.
+  heat *= smoothstep(0.02, 0.2, y) * (1.0 - smoothstep(0.75, 1.0, y)) * (1.0 - smoothstep(0.7, 1.0, abs(vUv.x * 2.0 - 1.0)));
+  heat = clamp(heat, 0.0, 1.0);
+  // Red fades first, then green, then blue: the flame cools into nothing, with no outline.
+  gl_FragColor = vec4(min(vec3(1.5 * heat, 1.15 * pow(heat, 2.1), 0.75 * pow(heat, 5.0)), 1.0), 1.0);
 }`
 
 /** Each flake's whole path follows from its seed and the time. */
@@ -194,7 +195,7 @@ export function createTorch(THREE: Three, scene: ThreeModule.Scene): Torch {
   const flameUniforms = { time: { value: 0 } }
   const flame = addPart(
     torch,
-    new THREE.PlaneGeometry(0.17, 0.27),
+    new THREE.PlaneGeometry(0.24, 0.34),
     keep(
       new THREE.ShaderMaterial({
         uniforms: flameUniforms,
@@ -202,10 +203,11 @@ export function createTorch(THREE: Three, scene: ThreeModule.Scene): Torch {
         fragmentShader: FLAME_FRAGMENT,
         transparent: true,
         depthWrite: false,
+        blending: THREE.AdditiveBlending,
       }),
     ),
     0,
-    0.095,
+    0.125,
     0.01,
   )
   flame.renderOrder = 3
