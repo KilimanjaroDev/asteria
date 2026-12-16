@@ -98,6 +98,8 @@ const FULL_BODY_TOP = 96
 const FULL_BODY_BOTTOM = 222
 /** The same at the bottom when no controls are shown. */
 const RESTING_BOTTOM = 110
+/** CSS pixels that the sections of the main screen need under the steps. */
+const SECTIONS_HEIGHT = 108
 /** Metres across that the view shows: the widest body, between the columns of the arch. */
 const FULL_BODY_WIDTH = 1.66
 /**
@@ -121,6 +123,10 @@ const TURN_PUSH = 0.3
 const STONE = [-0.72, 0.22, -0.32] as const
 /** Middle of the front of the two steps, in metres. */
 const STEPS = [0, -0.125, 0.7] as const
+/** Lower front edge of the steps, in metres. */
+const STEPS_FOOT = [0, -0.24, 0.78] as const
+/** Metres that edge is seen below the feet of the figure, at the figure's distance. */
+const STEPS_DROP = 0.4
 /** CSS pixels a metre of the steps takes where the element on them has its own size. */
 const STEPS_SCALE = 260
 /** CSS pixels the element on the stone keeps from the sides and the controls. */
@@ -447,13 +453,28 @@ export function CharacterPortrait3D({
         camera.updateProjectionMatrix()
       }
 
+      /**
+       * CSS pixels kept free under the figure. On the main screen a low view
+       * keeps more, so that the sections fit under the steps.
+       */
+      function bottomRoom() {
+        if (!restingRef.current) return FULL_BODY_BOTTOM
+        const height = container.clientHeight
+        // The scale of the view comes from its width or from its height.
+        const metre = container.clientWidth / FULL_BODY_WIDTH
+        const byWidth = 2 * (SECTIONS_HEIGHT - height / 2 + (figureRoom / 2 + STEPS_DROP) * metre) + FULL_BODY_TOP
+        const drop = STEPS_DROP / figureRoom
+        const byHeight = (SECTIONS_HEIGHT + drop * (height - FULL_BODY_TOP)) / (1 + drop)
+        return Math.max(RESTING_BOTTOM, Math.min(byWidth, byHeight))
+      }
+
       /** Where the full-body camera is between the whole figure (amount 0) and a part (1). */
-      const focusView = { amount: 0, at: 0.6, zoom: 1, bottom: restingRef.current ? RESTING_BOTTOM : FULL_BODY_BOTTOM }
+      const focusView = { amount: 0, at: 0.6, zoom: 1, bottom: bottomRoom() }
       function moveFocus(share: number) {
         const part = closeUpRef.current || !focusRef.current ? undefined : FOCUS[focusRef.current]
         focusView.amount += ((part ? 1 : 0) - focusView.amount) * share
         focusView.zoom += ((part?.zoom ?? 1) - focusView.zoom) * share
-        focusView.bottom += ((restingRef.current ? RESTING_BOTTOM : FULL_BODY_BOTTOM) - focusView.bottom) * share
+        focusView.bottom += (bottomRoom() - focusView.bottom) * share
         if (part) focusView.at += (part.at - focusView.at) * share
       }
 
@@ -507,6 +528,9 @@ export function CharacterPortrait3D({
           element.style.left = `${(((stonePoint.x + 1) / 2) * width).toFixed(1)}px`
           element.style.top = `${(((1 - stonePoint.y) / 2) * height).toFixed(1)}px`
           element.style.scale = (metre / STEPS_SCALE).toFixed(3)
+          // The sections fill what is left under the steps.
+          stonePoint.set(...STEPS_FOOT).project(camera)
+          element.parentElement?.style.setProperty('--under-steps', `${(((1 + stonePoint.y) / 2) * height).toFixed(1)}px`)
           return
         }
         stonePoint.set(...STONE).project(camera)

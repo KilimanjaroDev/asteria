@@ -195,6 +195,11 @@ const translations = {
     discipline: 'Discipline',
     harmony: 'Inner harmony',
     pathOf: 'Path of the',
+    homeTabs: 'Sections',
+    inventoryTab: 'Inventory',
+    playerTab: 'Player',
+    questsTab: 'Quest Log',
+    libraryTab: 'Library',
     selfGrowthPath: 'Seeker',
     fitnessPath: 'Warrior',
     knowledgePath: 'Wizard',
@@ -372,6 +377,11 @@ const translations = {
     discipline: 'Дисципліна',
     harmony: 'Внутрішня гармонія',
     pathOf: 'Шлях',
+    homeTabs: 'Розділи',
+    inventoryTab: 'Інвентар',
+    playerTab: 'Плеєр',
+    questsTab: 'Квест лог',
+    libraryTab: 'Бібліотека',
     selfGrowthPath: 'Шукача',
     fitnessPath: 'Воїна',
     knowledgePath: 'Мага',
@@ -430,6 +440,9 @@ function AppleIcon() {
 }
 
 /** Screens with the framed portrait, in order. Nothing on them is compulsory. */
+/** The sections under the steps of the main screen, from left to right. */
+const HOME_TABS = ['inventory', 'player', 'quests', 'library'] as const
+
 const LOOK_STEPS = ['type', 'hair', 'colours', 'face'] as const
 
 function App() {
@@ -701,6 +714,16 @@ function App() {
                     </p>
                   </header>
                 </div>
+              )}
+              {showHomeScreen && (
+                <nav className="home-tabs" aria-label={text.homeTabs}>
+                  {HOME_TABS.map((tab) => (
+                    <button key={tab} type="button" className="home-tab" lang={language}>
+                      <span className="home-tab__logo" aria-hidden="true" />
+                      {text[`${tab}Tab`]}
+                    </button>
+                  ))}
+                </nav>
               )}
               {!showHomeScreen && (
                 <h2 className={showGoalScreen ? 'character-heading goal-heading' : 'visually-hidden'} id="body-screen-title">
