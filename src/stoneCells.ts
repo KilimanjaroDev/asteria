@@ -24,11 +24,20 @@ const CELLS_URL = '/models/scene/cells.glb'
 
 /**
  * What stands in the cells, as if it were real: a model of its own, with its place on the floor of
- * the cell in metres, its turn in radians and its size. More follow for the other sections.
+ * the cell in metres, its turn in radians, its size, and the metres across the
+ * soft shadow under it. More follow for the other sections.
  */
-const PROPS = [{ url: '/models/scene/helmet.glb', position: [-0.194, 0.144, -0.105], turn: -0.62, size: 1 }] as const
-/** Metres across the soft shadow under a prop. */
-const PROP_SHADOW = [0.3, 0.28] as const
+const PROPS: readonly {
+  url: string
+  position: readonly [number, number, number]
+  turn: number
+  size: number
+  shadow: readonly [number, number]
+}[] = [
+  { url: '/models/scene/bag.glb', position: [-0.578, 0.144, -0.1], turn: 0.4, size: 0.96, shadow: [0.3, 0.16] },
+  { url: '/models/scene/helmet.glb', position: [-0.194, 0.144, -0.105], turn: -0.62, size: 1, shadow: [0.3, 0.28] },
+  { url: '/models/scene/books.glb', position: [0.581, 0.144, -0.12], turn: 0, size: 1, shadow: [0.3, 0.2] },
+]
 
 /**
  * The paint over the white plaster of the model, as linear red, green and blue.
@@ -128,14 +137,14 @@ export async function loadStoneCells(THREE: Three, loader: GLTFLoader): Promise<
   place(model, CELLS_PAINT)
 
   const shadowPicture = new THREE.CanvasTexture(paintShadow())
-  const shadowShape = new THREE.PlaneGeometry(...PROP_SHADOW)
+  const shadowShape = new THREE.PlaneGeometry(1, 1)
   const shadowPaint = new THREE.MeshBasicMaterial({ map: shadowPicture, transparent: true, depthWrite: false })
   disposables.push(shadowPicture, shadowShape, shadowPaint)
   const surroundings = new THREE.CanvasTexture(paintSurroundings())
   surroundings.mapping = THREE.EquirectangularReflectionMapping
   surroundings.colorSpace = THREE.SRGBColorSpace
   disposables.push(surroundings)
-  PROPS.forEach(({ position, turn, size }, index) => {
+  PROPS.forEach(({ position, turn, size, shadow: shadowSize }, index) => {
     const prop = props[index]
     if (!prop) return
     prop.position.set(...position)
@@ -153,6 +162,7 @@ export async function loadStoneCells(THREE: Three, loader: GLTFLoader): Promise<
     })
     const shadow = new THREE.Mesh(shadowShape, shadowPaint)
     shadow.position.set(position[0], position[1] + 0.002, position[2])
+    shadow.scale.set(...shadowSize, 1)
     shadow.rotation.set(-Math.PI / 2, 0, turn)
     scene.add(shadow)
   })
