@@ -548,11 +548,84 @@
   margin-top: 0;
 }
 
+/* Main screen: nothing over the scene but who the player is, written on the
+   steps. The 3D view keeps it there and sets its scale (see placeOnStone). */
+.home-steps {
+  position: absolute;
+  z-index: 2;
+  top: 80%;
+  left: 50%;
+  width: max-content;
+  max-width: 330px;
+  pointer-events: none;
+  /* Not a transform: that would shrink together with the scale. */
+  translate: -50% -50%;
+}
+
+.home-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, auto);
+  align-items: center;
+  justify-content: center;
+  column-gap: 10px;
+  color: var(--goal-ink);
+  text-shadow: 0 1px 2px #1c0f14, 0 0 5px rgba(28, 15, 20, 0.95), 0 0 14px rgba(28, 15, 20, 0.9);
+  animation: goal-in 900ms ease-out 1400ms backwards;
+}
+
+.home-header .path-emblem {
+  grid-row: 1 / 3;
+  width: 42px;
+  height: 48px;
+}
+
+/* Latin letters come from the first font, Cyrillic ones from the second. */
+.home-header__name {
+  margin: 0;
+  overflow: hidden;
+  /* Room for the shadow that the cut would take off. */
+  padding-inline: 8px;
+  margin-inline: -8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: 'Chomsky', 'Ruslan Display', Georgia, serif;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.home-header__name--long {
+  font-size: 19px;
+}
+
+.home-header__path {
+  margin: 0;
+  color: #ffd585;
+  font-size: 14px;
+  font-style: italic;
+}
+
+.home-header__path span {
+  font-family: 'Chomsky', 'Ruslan Display', Georgia, serif;
+  font-style: normal;
+}
+
+.home-header__path span:lang(en) {
+  font-size: 19px;
+  line-height: 1;
+}
+
+.auth-card--home .body-stage::after {
+  content: none;
+}
+
 /* Where the stone arch is in view, it is the only frame. */
 .auth-card--build::before,
 .auth-card--build .card-corner,
 .auth-card--stats::before,
-.auth-card--stats .card-corner {
+.auth-card--stats .card-corner,
+.auth-card--home::before,
+.auth-card--home .card-corner {
   display: none;
 }
 
@@ -905,12 +978,12 @@
 .goal-option:nth-child(5) { animation-delay: 2400ms; }
 .goal-option:nth-child(6) { animation-delay: 2500ms; }
 
-.goal-option--selfGrowth { --path-color: #2f7f7a; }
-.goal-option--fitness { --path-color: #a33a2c; }
-.goal-option--knowledge { --path-color: #3a5c9e; }
-.goal-option--career { --path-color: #a06a14; }
-.goal-option--discipline { --path-color: #56617a; }
-.goal-option--harmony { --path-color: #7a4f9a; }
+.goal-option--selfGrowth, .home-header--selfGrowth { --path-color: #2f7f7a; }
+.goal-option--fitness, .home-header--fitness { --path-color: #a33a2c; }
+.goal-option--knowledge, .home-header--knowledge { --path-color: #3a5c9e; }
+.goal-option--career, .home-header--career { --path-color: #a06a14; }
+.goal-option--discipline, .home-header--discipline { --path-color: #56617a; }
+.goal-option--harmony, .home-header--harmony { --path-color: #7a4f9a; }
 
 .path-emblem {
   width: 40px;

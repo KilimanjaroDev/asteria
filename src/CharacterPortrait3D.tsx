@@ -43,7 +43,12 @@ type CharacterPortrait3DProps = {
   faceEditing?: boolean
   /** Full-body view only: the part being shaped, which the camera moves in on. */
   focus?: BodySliderId
-  /** Full-body view only: an element of the page that is kept on a stone of the arch. */
+  /** Full-body view only: there are no controls below, so the figure stands lower. */
+  resting?: boolean
+  /**
+   * Full-body view only: an element of the page that is kept on a stone of the
+   * arch, or on the steps, with which it also grows and shrinks, when `resting`.
+   */
   stoneRef?: RefObject<HTMLElement | null>
   /** Colours, height, face and body shape. Changes apply without reloading. */
   appearance?: BodyAppearance
@@ -91,6 +96,8 @@ const FULL_BODY_ROOM = 1.07 * 1.03
  */
 const FULL_BODY_TOP = 96
 const FULL_BODY_BOTTOM = 222
+/** The same at the bottom when no controls are shown. */
+const RESTING_BOTTOM = 110
 /** Metres across that the view shows: the widest body, between the columns of the arch. */
 const FULL_BODY_WIDTH = 1.66
 /**
@@ -112,6 +119,10 @@ const POKE_DISTANCE = 6
 const TURN_PUSH = 0.3
 /** Middle of the square block at the foot of the left column, in metres. */
 const STONE = [-0.72, 0.22, -0.32] as const
+/** Middle of the front of the two steps, in metres. */
+const STEPS = [0, -0.125, 0.7] as const
+/** CSS pixels a metre of the steps takes where the element on them has its own size. */
+const STEPS_SCALE = 260
 /** CSS pixels the element on the stone keeps from the sides and the controls. */
 const STONE_MARGIN = 34
 /** Metres across the close-up, whatever the shape of the view. */
@@ -331,6 +342,7 @@ export function CharacterPortrait3D({
   turnable = false,
   faceEditing = false,
   focus,
+  resting = false,
   stoneRef,
   appearance,
 }: CharacterPortrait3DProps) {
@@ -345,6 +357,7 @@ export function CharacterPortrait3D({
   const turnableRef = useRef(turnable)
   const faceEditingRef = useRef(faceEditing)
   const focusRef = useRef(focus)
+  const restingRef = useRef(resting)
   /** Draws a frame now; set while the animation loop is not running. */
   const redrawRef = useRef<(() => void) | undefined>(undefined)
 
@@ -364,8 +377,9 @@ export function CharacterPortrait3D({
     turnableRef.current = turnable
     faceEditingRef.current = faceEditing
     focusRef.current = focus
+    restingRef.current = resting
     redrawRef.current?.()
-  }, [closeUp, stepBack, turnable, faceEditing, focus])
+  }, [closeUp, stepBack, turnable, faceEditing, focus, resting])
 
   useEffect(() => {
     const host = hostRef.current
@@ -434,11 +448,12 @@ export function CharacterPortrait3D({
       }
 
       /** Where the full-body camera is between the whole figure (amount 0) and a part (1). */
-      const focusView = { amount: 0, at: 0.6, zoom: 1 }
+      const focusView = { amount: 0, at: 0.6, zoom: 1, bottom: restingRef.current ? RESTING_BOTTOM : FULL_BODY_BOTTOM }
       function moveFocus(share: number) {
         const part = closeUpRef.current || !focusRef.current ? undefined : FOCUS[focusRef.current]
         focusView.amount += ((part ? 1 : 0) - focusView.amount) * share
         focusView.zoom += ((part?.zoom ?? 1) - focusView.zoom) * share
+        focusView.bottom += ((restingRef.current ? RESTING_BOTTOM : FULL_BODY_BOTTOM) - focusView.bottom) * share
         if (part) focusView.at += (part.at - focusView.at) * share
       }
 
@@ -453,11 +468,11 @@ export function CharacterPortrait3D({
       function placeFullBodyCamera(amount: number, back: number, modelScale: number) {
         // The figure stands in the part of the view that the controls leave free.
         const viewPixels = Math.max(container.clientHeight, 1)
-        const freePixels = Math.max(viewPixels - FULL_BODY_TOP - FULL_BODY_BOTTOM, 120)
+        const freePixels = Math.max(viewPixels - FULL_BODY_TOP - focusView.bottom, 120)
         const wholeHeight = Math.max((figureRoom * viewPixels) / freePixels, FULL_BODY_WIDTH / camera.aspect)
         const fullViewHeight = wholeHeight * focusView.zoom
         const aimHeight = THREE.MathUtils.lerp(figureRoom / 2, (focusView.at * figureRoom * modelScale) / FULL_BODY_ROOM, focusView.amount)
-        const fullTargetY = aimHeight - ((FULL_BODY_BOTTOM - FULL_BODY_TOP) / 2 / viewPixels) * fullViewHeight
+        const fullTargetY = aimHeight - ((focusView.bottom - FULL_BODY_TOP) / 2 / viewPixels) * fullViewHeight
         const closeCamera = headPosition.clone().multiplyScalar(modelScale).add(new THREE.Vector3(...HEAD_TO_CAMERA))
         const closeTarget = headPosition.clone().multiplyScalar(modelScale).add(new THREE.Vector3(...HEAD_TO_TARGET))
         const closeDirection = closeCamera.sub(closeTarget).normalize()
@@ -485,6 +500,15 @@ export function CharacterPortrait3D({
         const element = stoneRef?.current
         if (!element) return
         const { clientWidth: width, clientHeight: height } = container
+        if (restingRef.current) {
+          stonePoint.set(STEPS[0] + 1, STEPS[1], STEPS[2]).project(camera)
+          const metre = (stonePoint.x / 2) * width
+          stonePoint.set(...STEPS).project(camera)
+          element.style.left = `${(((stonePoint.x + 1) / 2) * width).toFixed(1)}px`
+          element.style.top = `${(((1 - stonePoint.y) / 2) * height).toFixed(1)}px`
+          element.style.scale = (metre / STEPS_SCALE).toFixed(3)
+          return
+        }
         stonePoint.set(...STONE).project(camera)
         const x = Math.max(((stonePoint.x + 1) / 2) * width, STONE_MARGIN)
         const y = Math.min(((1 - stonePoint.y) / 2) * height, height - FULL_BODY_BOTTOM - STONE_MARGIN)

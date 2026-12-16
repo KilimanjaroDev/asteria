@@ -76,7 +76,6 @@ const translations = {
     man: 'Male',
     characterSelected: '{gender} selected.',
     continueJourney: 'Continue',
-    journeyStartedAs: 'Welcome, {name}. Your {gender} character is ready!',
     lookHeading: 'Your appearance',
     bodyHeading: 'Shape your body',
     randomBody: 'Random',
@@ -187,8 +186,8 @@ const translations = {
     hips: 'Hips',
     breast: 'Bust',
     resetBody: 'Reset',
-    goalStatement: 'Every traveller has a purpose.',
-    goalQuestion: 'What is yours?',
+    goalStatement: 'Every traveller has a Path.',
+    goalQuestion: 'What\'s Yours?',
     selfGrowth: 'Personal growth',
     fitness: 'Physical fitness',
     knowledge: 'Knowledge',
@@ -254,7 +253,6 @@ const translations = {
     man: 'Чоловіча',
     characterSelected: 'Обрано: {gender}.',
     continueJourney: 'Продовжити',
-    journeyStartedAs: 'Вітаємо, {name}! Твій персонаж готовий до пригод.',
     lookHeading: 'Твоя зовнішність',
     bodyHeading: 'Твоя статура',
     randomBody: 'Навмання',
@@ -365,8 +363,8 @@ const translations = {
     hips: 'Стегна',
     breast: 'Груди',
     resetBody: 'Скинути',
-    goalStatement: 'Кожен мандрівник має свою мету.',
-    goalQuestion: 'Яка твоя?',
+    goalStatement: 'Кожен Мандрівник має свій Шлях.',
+    goalQuestion: 'Який твій?',
     selfGrowth: 'Саморозвиток',
     fitness: 'Фізична форма',
     knowledge: 'Знання',
@@ -461,6 +459,8 @@ function App() {
   const [selectedGoal, setSelectedGoal] = useState<GoalId | null>(null)
   // The base attributes follow in the same scene as the goal question.
   const [showStatsScreen, setShowStatsScreen] = useState(false)
+  // The main screen keeps the scene too: the camera steps back to the whole figure.
+  const [showHomeScreen, setShowHomeScreen] = useState(false)
   const [statPoints, setStatPoints] = useState<StatPoints>(NO_STAT_POINTS)
   // True once the player has moved on from the goal question: the scene has
   // opened, so the cards need not wait for the camera again.
@@ -483,7 +483,7 @@ function App() {
   }, [heritageId, skinTone, hairColorId, browColorId, eyeColorId, bodySliders, faceSliders])
   const [playerName, setPlayerName] = useState('')
   const [notice, setNotice] = useState('')
-  /** Holder of the knife that hangs on the stone of the arch. */
+  /** Holder of what the 3D view keeps on the stone: the knife on the arch, the name on the steps. */
   const stoneRef = useRef<HTMLDivElement>(null)
   const musicRef = useRef<HTMLAudioElement>(null)
   const language: Language = navigator.language.toLowerCase().startsWith('uk') ? 'uk' : 'en'
@@ -649,11 +649,10 @@ function App() {
       audio.currentTime = 0
     }
     setJourneyStarted(true)
-    showPrototypeMessage(
-      text.journeyStartedAs
-        .replace('{name}', playerName)
-        .replace('{gender}', selectedGender ? text[selectedGender].toLowerCase() : ''),
-    )
+    setShowHomeScreen(true)
+    setShowStatsScreen(false)
+    setShowGoalScreen(false)
+    setNotice('')
   }
 
   return (
@@ -667,7 +666,7 @@ function App() {
         src={backgroundMusic}
       />
       <section
-        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showHairScreen ? ' auth-card--hair' : ''}${showFaceScreen && !showBodyScreen ? ' auth-card--face' : ''}${showBodyScreen ? ' auth-card--body' : ''}${showBodyScreen && !showGoalScreen ? ' auth-card--build' : ''}${showGoalScreen ? ' auth-card--goal' : ''}${showStatsScreen ? ' auth-card--stats' : ''}${sceneSettled ? ' auth-card--settled' : ''}`}
+        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showHairScreen ? ' auth-card--hair' : ''}${showFaceScreen && !showBodyScreen ? ' auth-card--face' : ''}${showBodyScreen ? ' auth-card--body' : ''}${showBodyScreen && !showGoalScreen && !showHomeScreen ? ' auth-card--build' : ''}${showHomeScreen ? ' auth-card--home' : ''}${showGoalScreen ? ' auth-card--goal' : ''}${showStatsScreen ? ' auth-card--stats' : ''}${sceneSettled ? ' auth-card--settled' : ''}`}
         aria-labelledby={showBodyScreen ? 'body-screen-title' : showLookScreen ? 'look-screen-title' : showCharacterScreen ? 'character-screen-title' : showNameScreen ? 'name-screen-title' : 'brand-title'}
       >
         <img className="card-corner card-corner--top-left" src={cornerImage} alt="" aria-hidden="true" />
@@ -692,92 +691,110 @@ function App() {
 
           {showBodyScreen && selectedGender ? (
             <form className="body-form" onSubmit={showStatsScreen ? handleStatsSubmit : showGoalScreen ? handleGoalSubmit : handleBodySubmit}>
-              <h2 className={showGoalScreen ? 'character-heading goal-heading' : 'visually-hidden'} id="body-screen-title">
-                {showStatsScreen ? (
-                  <Fragment key="stats">
-                    <span>{text.statsHeadingStart}</span> <span>{text.statsHeadingEnd}</span>
-                  </Fragment>
-                ) : showGoalScreen ? (
-                  <>
-                    <span>{text.goalStatement}</span> <span>{text.goalQuestion}</span>
-                  </>
-                ) : (
-                  text.bodyHeading
-                )}
-              </h2>
+              {showHomeScreen && selectedGoal && (
+                <div ref={stoneRef} className="home-steps">
+                  <header className={`home-header home-header--${selectedGoal}`}>
+                    <PathEmblem goal={selectedGoal} />
+                    <h2 className={`home-header__name${playerName.length > 12 ? ' home-header__name--long' : ''}`} id="body-screen-title">{playerName}</h2>
+                    <p className="home-header__path">
+                      {text.pathOf} <span lang={language}>{text[`${selectedGoal}Path`]}</span>
+                    </p>
+                  </header>
+                </div>
+              )}
+              {!showHomeScreen && (
+                <h2 className={showGoalScreen ? 'character-heading goal-heading' : 'visually-hidden'} id="body-screen-title">
+                  {showStatsScreen ? (
+                    <Fragment key="stats">
+                      <span>{text.statsHeadingStart}</span> <span>{text.statsHeadingEnd}</span>
+                    </Fragment>
+                  ) : showGoalScreen ? (
+                    <>
+                      <span>{text.goalStatement}</span> <span>{text.goalQuestion}</span>
+                    </>
+                  ) : (
+                    text.bodyHeading
+                  )}
+                </h2>
+              )}
               <div className="body-stage">
                 <CharacterPortrait3D
                   modelUrl={CHARACTER_MODEL_URLS[selectedGender]}
                   hairUrl={hairUrl(selectedGender, hairStyleId)}
                   framing="fullBody"
                   closeUp={showGoalScreen}
-                  stepBack={showStatsScreen}
-                  focus={bodyPart}
+                  stepBack={showStatsScreen || showHomeScreen}
+                  focus={showHomeScreen ? undefined : bodyPart}
+                  resting={showHomeScreen}
                   stoneRef={stoneRef}
                   appearance={appearance}
                 />
               </div>
 
-              {showStatsScreen ? (
-                <StatsPanel
-                  points={statPoints}
-                  language={language}
-                  labels={text}
-                  onChange={(stat, change) => setStatPoints((points) => changeStat(points, stat, change))}
-                  onReset={() => setStatPoints(NO_STAT_POINTS)}
-                />
-              ) : showGoalScreen ? (
-                <div key="goals" className="goal-options" role="radiogroup" aria-labelledby="body-screen-title">
-                  {GOALS.map((goal) => (
-                    <label key={goal} className={`goal-option goal-option--${goal}`}>
-                      <input
-                        type="radio"
-                        name="goal"
-                        value={goal}
-                        checked={selectedGoal === goal}
-                        onChange={() => setSelectedGoal(goal)}
-                      />
-                      <PathEmblem goal={goal} />
-                      <span className="goal-option__path">
-                        <small>{text.pathOf}</small>{' '}
-                        <span className="goal-option__name" lang={language}>{text[`${goal}Path`]}</span>
-                      </span>
-                      <span className="goal-option__goal">
-                        <span>{text[goal]}</span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              ) : (
-                <BodyPanel
-                  key="build"
-                  sliders={BODY_SLIDERS.filter((slider) => slider.genders.includes(selectedGender))}
-                  current={bodyPart}
-                  values={bodySliders}
-                  language={language}
-                  labels={text}
-                  onSelect={setBodyPart}
-                  onChange={handleBodySliderChange}
-                  onRandom={() => setBodySliders(randomBody())}
-                  onReset={handleBodyReset}
-                />
-              )}
+              {!showHomeScreen && (
+                <>
+                  {showStatsScreen ? (
+                    <StatsPanel
+                      points={statPoints}
+                      language={language}
+                      labels={text}
+                      onChange={(stat, change) => setStatPoints((points) => changeStat(points, stat, change))}
+                      onReset={() => setStatPoints(NO_STAT_POINTS)}
+                    />
+                  ) : showGoalScreen ? (
+                    <div key="goals" className="goal-options" role="radiogroup" aria-labelledby="body-screen-title">
+                      {GOALS.map((goal) => (
+                        <label key={goal} className={`goal-option goal-option--${goal}`}>
+                          <input
+                            type="radio"
+                            name="goal"
+                            value={goal}
+                            checked={selectedGoal === goal}
+                            onChange={() => setSelectedGoal(goal)}
+                          />
+                          <PathEmblem goal={goal} />
+                          <span className="goal-option__path">
+                            <small>{text.pathOf}</small>{' '}
+                            <span className="goal-option__name" lang={language}>{text[`${goal}Path`]}</span>
+                          </span>
+                          <span className="goal-option__goal">
+                            <span>{text[goal]}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <BodyPanel
+                      key="build"
+                      sliders={BODY_SLIDERS.filter((slider) => slider.genders.includes(selectedGender))}
+                      current={bodyPart}
+                      values={bodySliders}
+                      language={language}
+                      labels={text}
+                      onSelect={setBodyPart}
+                      onChange={handleBodySliderChange}
+                      onRandom={() => setBodySliders(randomBody())}
+                      onReset={handleBodyReset}
+                    />
+                  )}
 
-              <button
-                type="submit"
-                className="enter-button character-continue"
-                disabled={showStatsScreen ? freeStatPoints(statPoints) > 0 : showGoalScreen && !selectedGoal}
-              >
-                <span className="button-flourish" aria-hidden="true">✦</span>
-                <span>{text.continueJourney}</span>
-                <span className="button-flourish" aria-hidden="true">✦</span>
-              </button>
-              {showGoalScreen ? (
-                <BackButton label={text.back} onClick={showStatsScreen ? handleStatsBack : handleGoalBack} />
-              ) : (
-                <div ref={stoneRef} className="stone-back">
-                  <BackButton label={text.back} onClick={() => setShowBodyScreen(false)} />
-                </div>
+                  <button
+                    type="submit"
+                    className="enter-button character-continue"
+                    disabled={showStatsScreen ? freeStatPoints(statPoints) > 0 : showGoalScreen && !selectedGoal}
+                  >
+                    <span className="button-flourish" aria-hidden="true">✦</span>
+                    <span>{text.continueJourney}</span>
+                    <span className="button-flourish" aria-hidden="true">✦</span>
+                  </button>
+                  {showGoalScreen ? (
+                    <BackButton label={text.back} onClick={showStatsScreen ? handleStatsBack : handleGoalBack} />
+                  ) : (
+                    <div ref={stoneRef} className="stone-back">
+                      <BackButton label={text.back} onClick={() => setShowBodyScreen(false)} />
+                    </div>
+                  )}
+                </>
               )}
             </form>
           ) : showLookScreen && selectedGender ? (
