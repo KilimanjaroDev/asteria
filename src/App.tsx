@@ -811,7 +811,6 @@ function App() {
               {showFaceScreen ? (
                 <FacePanel
                   values={faceSliders}
-                  language={language}
                   labels={text}
                   onChange={(id, value) => setFaceSliders((values) => ({ ...values, [id]: value }))}
                   onRandom={() => setFaceSliders(randomFace())}

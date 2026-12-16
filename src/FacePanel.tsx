@@ -1,21 +1,35 @@
 import { useState } from 'react'
+import browsImage from '../img/face/brows.webp'
+import earsImage from '../img/face/ears.webp'
+import eyesImage from '../img/face/eyes.webp'
+import mouthImage from '../img/face/mouth.webp'
+import noseImage from '../img/face/nose.webp'
+import shapeImage from '../img/face/shape.webp'
 import { pulse } from './cardPulse'
 import { FACE_PARTS, type FacePartId, type FaceSliderId, type FaceSliderValues } from './faceShape'
 import { ResetButton } from './ResetButton'
+
+const PART_IMAGES: Record<FacePartId, string> = {
+  shape: shapeImage,
+  eyes: eyesImage,
+  brows: browsImage,
+  nose: noseImage,
+  mouth: mouthImage,
+  ears: earsImage,
+}
 
 type FacePanelProps = {
   values: FaceSliderValues
   labels: Record<'faceParts' | 'randomFace' | 'resetFace', string> & {
     face: Record<FacePartId | FaceSliderId, string>
   }
-  language: string
   onChange: (slider: FaceSliderId, value: number) => void
   onRandom: () => void
   onReset: () => void
 }
 
 /** Pick a part of the face, then shape it with its sliders. */
-export function FacePanel({ values, labels, language, onChange, onRandom, onReset }: FacePanelProps) {
+export function FacePanel({ values, labels, onChange, onRandom, onReset }: FacePanelProps) {
   const [partId, setPartId] = useState<FacePartId>('shape')
   const part = FACE_PARTS.find(({ id }) => id === partId) ?? FACE_PARTS[0]
 
@@ -23,18 +37,19 @@ export function FacePanel({ values, labels, language, onChange, onRandom, onRese
     <div className="face-panel look-step">
       <div className="magic-cards face-parts" role="radiogroup" aria-label={labels.faceParts}>
         {FACE_PARTS.map(({ id }) => (
-          <label key={id} className="stat-card magic-card">
+          <label key={id} className="stat-card magic-card" title={labels.face[id]}>
             <input
               type="radio"
               name="facePart"
               value={id}
               checked={partId === id}
+              aria-label={labels.face[id]}
               onChange={(event) => {
                 setPartId(id)
                 if (event.target.parentElement) pulse(event.target.parentElement)
               }}
             />
-            <span className="magic-card__name" lang={language}>{labels.face[id]}</span>
+            <img className="face-part__image" src={PART_IMAGES[id]} alt="" draggable={false} />
           </label>
         ))}
       </div>

@@ -21,6 +21,9 @@ const LEAN = 0.16
 const LIGHT_COLOR = 0xff9348
 /** Kept low: the torch should be felt on the skin, not seen. */
 const LIGHT_POWER = 0.47
+/** In the close-up the fire paints a living blush on the cheek: this much stronger, and redder. */
+const CLOSE_UP_POWER = 2.4
+const CLOSE_UP_COLOR = 0xff7630
 const HALO_OPACITY = 0.3
 
 const ASH_COUNT = 40
@@ -257,12 +260,17 @@ export function createTorch(THREE: Three, scene: ThreeModule.Scene): Torch {
   ash.visible = false
   scene.add(ash)
 
+  const farColor = new THREE.Color(LIGHT_COLOR)
+  const nearColor = new THREE.Color(CLOSE_UP_COLOR)
   const direction = new THREE.Vector3()
   return {
     update(deltaSeconds, camera, closeUp) {
       const time = (flameUniforms.time.value += deltaSeconds)
       const flicker = 1 + 0.1 * Math.sin(time * 9.1) * Math.sin(time * 3.7) + 0.06 * Math.sin(time * 17.3 + 1)
-      light.intensity = LIGHT_POWER * flicker
+      // Slow swells with quick flutters on top, never quite the same twice.
+      const blush = 1 + 0.2 * Math.sin(time * 2.3 + Math.sin(time * 0.9) * 1.5) + 0.14 * Math.sin(time * 6.7) * Math.sin(time * 1.9 + 2)
+      light.intensity = LIGHT_POWER * flicker * THREE.MathUtils.lerp(1, CLOSE_UP_POWER * blush, closeUp)
+      light.color.lerpColors(farColor, nearColor, closeUp)
       haloMaterial.opacity = HALO_OPACITY * flicker
 
       // The ash fills the view where the figure stands, at any distance.
