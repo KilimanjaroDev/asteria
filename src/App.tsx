@@ -379,7 +379,7 @@ const translations = {
     pathOf: 'Шлях',
     homeTabs: 'Розділи',
     inventoryTab: 'Інвентар',
-    playerTab: 'Плеєр',
+    playerTab: 'Герой',
     questsTab: 'Квест лог',
     libraryTab: 'Бібліотека',
     selfGrowthPath: 'Шукача',
