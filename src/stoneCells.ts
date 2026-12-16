@@ -23,6 +23,14 @@ export type StoneCells = {
 const CELLS_URL = '/models/scene/cells.glb'
 
 /**
+ * What stands in the cells, as if it were real: a model of its own, with its place on the floor of
+ * the cell in metres, its turn in radians and its size. More follow for the other sections.
+ */
+const PROPS = [{ url: '/models/scene/helmet.glb', position: [-0.194, 0.144, -0.105], turn: -0.62, size: 1 }] as const
+/** Metres across the soft shadow under a prop. */
+const PROP_SHADOW = [0.3, 0.28] as const
+
+/**
  * The paint over the white plaster of the model, as linear red, green and blue.
  * Under the warm lights below it comes out as the parchment colour of the app, #f0e2c1.
  */
@@ -42,24 +50,111 @@ export const CELLS_RATIO = VIEW_HEIGHT / VIEW_WIDTH
 const RISE_DELAY = 0.35
 const RISE_SECONDS = 0.9
 
+/** A dark spot that fades out, for where a prop touches the floor. */
+function paintShadow() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 64
+  const context = canvas.getContext('2d')
+  if (!context) return canvas
+  const spot = context.createRadialGradient(32, 32, 0, 32, 32, 32)
+  spot.addColorStop(0, 'rgba(20, 12, 10, 0.85)')
+  spot.addColorStop(0.65, 'rgba(20, 12, 10, 0.7)')
+  spot.addColorStop(1, 'rgba(20, 12, 10, 0)')
+  context.fillStyle = spot
+  context.fillRect(0, 0, 64, 64)
+  return canvas
+}
+
+/**
+ * What the metal things mirror, as a picture of all round them: the night sky above,
+ * the pale cells, the lamp of the key light on the left and the torch on the right.
+ */
+function paintSurroundings() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 128
+  const context = canvas.getContext('2d')
+  if (!context) return canvas
+  const around = context.createLinearGradient(0, 0, 0, 128)
+  around.addColorStop(0, '#666c82')
+  around.addColorStop(0.4, '#96979f')
+  around.addColorStop(0.5, '#3a3436')
+  around.addColorStop(0.62, '#6d6254')
+  around.addColorStop(1, '#d8c8a6')
+  context.fillStyle = around
+  context.fillRect(0, 0, 256, 128)
+  const glow = (x: number, y: number, width: number, height: number, color: string) => {
+    context.filter = 'blur(3px)'
+    context.fillStyle = color
+    context.fillRect(x - width / 2, y - height / 2, width, height)
+  }
+  // The middle of the picture is +x, a quarter to the right of it is +z, towards the viewer.
+  glow(230, 40, 26, 40, '#ffffff')
+  glow(176, 34, 14, 26, '#fff3dd')
+  glow(138, 54, 9, 34, '#e0a878')
+  return canvas
+}
+
 export async function loadStoneCells(THREE: Three, loader: GLTFLoader): Promise<StoneCells> {
-  const model = (await loader.loadAsync(CELLS_URL)).scene
+  // A cell whose prop cannot be loaded just stays empty.
+  const [model, ...props] = await Promise.all([
+    loader.loadAsync(CELLS_URL).then((gltf) => gltf.scene),
+    ...PROPS.map(({ url }) =>
+      loader.loadAsync(url).then(
+        (gltf) => gltf.scene,
+        (error: unknown) => console.warn(`${url} could not be loaded.`, error),
+      ),
+    ),
+  ])
   const scene = new THREE.Scene()
 
   const disposables: { dispose: () => void }[] = []
-  scene.add(model)
-  model.traverse((object) => {
-    if (!(object instanceof THREE.Mesh)) return
-    object.castShadow = true
-    object.receiveShadow = true
-    const material = object.material as ThreeModule.MeshStandardMaterial
-    material.color.setRGB(...CELLS_PAINT).multiplyScalar(ARCH_BRIGHTNESS)
-    disposables.push(object.geometry, material)
-    for (const texture of [material.map, material.normalMap]) {
-      if (!texture) continue
-      texture.anisotropy = 8
-      disposables.push(texture)
-    }
+  function place(group: ThreeModule.Group, paint: readonly [number, number, number] = [1, 1, 1]) {
+    scene.add(group)
+    group.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return
+      object.castShadow = true
+      object.receiveShadow = true
+      const material = object.material as ThreeModule.MeshStandardMaterial
+      material.color.multiply(new THREE.Color(...paint)).multiplyScalar(ARCH_BRIGHTNESS)
+      disposables.push(object.geometry, material)
+      for (const texture of [material.map, material.normalMap]) {
+        if (!texture) continue
+        texture.anisotropy = 8
+        disposables.push(texture)
+      }
+    })
+  }
+  place(model, CELLS_PAINT)
+
+  const shadowPicture = new THREE.CanvasTexture(paintShadow())
+  const shadowShape = new THREE.PlaneGeometry(...PROP_SHADOW)
+  const shadowPaint = new THREE.MeshBasicMaterial({ map: shadowPicture, transparent: true, depthWrite: false })
+  disposables.push(shadowPicture, shadowShape, shadowPaint)
+  const surroundings = new THREE.CanvasTexture(paintSurroundings())
+  surroundings.mapping = THREE.EquirectangularReflectionMapping
+  surroundings.colorSpace = THREE.SRGBColorSpace
+  disposables.push(surroundings)
+  PROPS.forEach(({ position, turn, size }, index) => {
+    const prop = props[index]
+    if (!prop) return
+    prop.position.set(...position)
+    prop.scale.setScalar(size)
+    prop.rotation.y = turn
+    place(prop)
+    prop.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return
+      const material = object.material as ThreeModule.MeshStandardMaterial
+      // Only metal mirrors what is around it.
+      if (!material.metalnessMap) return
+      material.envMap = surroundings
+      material.envMapIntensity = 1.3
+      disposables.push(material.metalnessMap)
+    })
+    const shadow = new THREE.Mesh(shadowShape, shadowPaint)
+    shadow.position.set(position[0], position[1] + 0.002, position[2])
+    shadow.rotation.set(-Math.PI / 2, 0, turn)
+    scene.add(shadow)
   })
 
   // The light of the arch (see eveningScene.ts) with paler colours, so that the parchment colour stays clean.
