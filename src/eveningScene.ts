@@ -29,7 +29,7 @@ const WOODS = '#0a152e'
 /** The arch with its steps; its floor is at height 0. */
 const ARCH_URL = '/models/scene/arch.glb'
 /** Brightens the stone, whose photo is too dark for the scene. */
-const ARCH_BRIGHTNESS = 1.4
+export const ARCH_BRIGHTNESS = 1.4
 /** Metres from the floor of the arch down to the grass. */
 const GRASS_DEPTH = 0.23
 

@@ -719,8 +719,7 @@ function App() {
                 <nav className="home-tabs" aria-label={text.homeTabs}>
                   {HOME_TABS.map((tab) => (
                     <button key={tab} type="button" className="home-tab" lang={language}>
-                      <span className="home-tab__logo" aria-hidden="true" />
-                      {text[`${tab}Tab`]}
+                      <span className="home-tab__name">{text[`${tab}Tab`]}</span>
                     </button>
                   ))}
                 </nav>

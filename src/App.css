@@ -615,7 +615,9 @@
   line-height: 1;
 }
 
-/* A plain sketch of the sections: the stone cells and the logos come later. */
+/* The sections: buttons over the stone cells, which the 3D view draws along the
+   bottom edge (see stoneCells.ts). Places are shares of the picture of the
+   cells, so they fit at any width. */
 .home-tabs {
   position: absolute;
   z-index: 2;
@@ -624,51 +626,67 @@
   left: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-  /* Set by the 3D view: from the foot of the steps to the bottom. */
-  height: var(--under-steps, 110px);
-  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
-  animation: goal-in 900ms ease-out 1400ms backwards;
+  aspect-ratio: 1704 / 606;
+  padding-inline: 4.5%;
+  container-type: inline-size;
 }
 
 .home-tab {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  justify-items: center;
-  gap: 6px;
+  position: relative;
   min-width: 0;
-  padding: 8px 2px 7px;
-  border: 1px solid rgba(255, 213, 133, 0.4);
-  border-radius: 3px;
+  padding: 0;
+  border: 0;
   color: #ffd585;
-  background: rgba(13, 20, 38, 0.72);
+  background: none;
   font-family: 'Chomsky', 'Ruslan Display', Georgia, serif;
-  font-size: 17px;
-  line-height: 1.1;
-  white-space: nowrap;
   cursor: pointer;
 }
 
-.home-tab:lang(uk) {
-  font-size: min(12.5px, 3.1vw);
+/* The opening of the cell lights up under the finger. */
+.home-tab::before {
+  position: absolute;
+  inset: 17.5% 14% 23.5%;
+  background: radial-gradient(ellipse at 50% 75%, rgba(255, 190, 96, 0.55), rgba(255, 160, 60, 0.12) 75%);
+  content: '';
+  opacity: 0;
+  transition: opacity 200ms ease-out;
 }
 
-.home-tab:active {
-  background: rgba(38, 52, 88, 0.85);
+.home-tab:active::before,
+.home-tab:focus-visible::before {
+  opacity: 1;
 }
 
 .home-tab:focus-visible {
   outline: 2px solid #ffd585;
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 
-/* The place of the logo. */
-.home-tab__logo {
-  max-width: 100%;
-  height: 100%;
-  aspect-ratio: 5 / 6;
-  border: 1px dashed rgba(255, 213, 133, 0.35);
-  border-radius: 3px;
+/* On the plate at the foot of the cell. */
+.home-tab__name {
+  position: absolute;
+  right: 0;
+  bottom: 6%;
+  left: 0;
+  display: grid;
+  height: 11.6%;
+  place-items: center;
+  font-size: 4.1cqi;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Ruslan Display is wide: the longest name would not fit its plate. */
+.home-tab__name:lang(uk) {
+  font-size: 3.1cqi;
+  scale: 0.82 1;
+}
+
+/* Cut into the stone, once the stone is there. */
+[data-cells] .home-tab__name {
+  color: #2b1a10;
+  text-shadow: 0 1px 0 rgba(255, 240, 214, 0.55);
+  animation: goal-in 500ms ease-out;
 }
 
 .auth-card--home .body-stage::after {

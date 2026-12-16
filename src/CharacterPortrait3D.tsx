@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { Mesh } from 'three'
 import type { BodyAppearance, BodySliderId } from './bodyShape'
 import { createEveningScene, loadArch } from './eveningScene'
+import { CELLS_RATIO, loadStoneCells, type StoneCells } from './stoneCells'
 import { createShaper } from './shapedMesh'
 import { createLegPress } from './legPress'
 import { createStance } from './stance'
@@ -96,10 +97,6 @@ const FULL_BODY_ROOM = 1.07 * 1.03
  */
 const FULL_BODY_TOP = 96
 const FULL_BODY_BOTTOM = 222
-/** The same at the bottom when no controls are shown. */
-const RESTING_BOTTOM = 110
-/** CSS pixels that the sections of the main screen need under the steps. */
-const SECTIONS_HEIGHT = 108
 /** Metres across that the view shows: the widest body, between the columns of the arch. */
 const FULL_BODY_WIDTH = 1.66
 /**
@@ -123,10 +120,8 @@ const TURN_PUSH = 0.3
 const STONE = [-0.72, 0.22, -0.32] as const
 /** Middle of the front of the two steps, in metres. */
 const STEPS = [0, -0.125, 0.7] as const
-/** Lower front edge of the steps, in metres. */
-const STEPS_FOOT = [0, -0.24, 0.78] as const
-/** Metres that edge is seen below the feet of the figure, at the figure's distance. */
-const STEPS_DROP = 0.4
+/** Metres the lower front edge of the steps is seen below the feet of the figure, at the figure's distance. */
+const STEPS_DROP = 0.322
 /** CSS pixels a metre of the steps takes where the element on them has its own size. */
 const STEPS_SCALE = 260
 /** CSS pixels the element on the stone keeps from the sides and the controls. */
@@ -429,6 +424,17 @@ export function CharacterPortrait3D({
       }
 
       const evening = isFullBody ? createEveningScene(THREE, scene, arch) : undefined
+      // The cells are needed a few screens later, so the figure does not wait for them.
+      let cells: StoneCells | undefined
+      if (isFullBody) {
+        loadStoneCells(THREE, loader)
+          .then((loaded) => {
+            if (disposed) return loaded.dispose()
+            cells = loaded
+            redrawRef.current?.()
+          })
+          .catch((error: unknown) => console.warn('The stone cells could not be loaded.', error))
+      }
       const model = gltf.scene
       scene.add(model)
 
@@ -454,18 +460,19 @@ export function CharacterPortrait3D({
       }
 
       /**
-       * CSS pixels kept free under the figure. On the main screen a low view
-       * keeps more, so that the sections fit under the steps.
+       * CSS pixels kept free under the figure. On the main screen the foot of
+       * the steps meets the top of the stone cells.
        */
       function bottomRoom() {
         if (!restingRef.current) return FULL_BODY_BOTTOM
         const height = container.clientHeight
+        const cellsHeight = container.clientWidth * CELLS_RATIO
         // The scale of the view comes from its width or from its height.
         const metre = container.clientWidth / FULL_BODY_WIDTH
-        const byWidth = 2 * (SECTIONS_HEIGHT - height / 2 + (figureRoom / 2 + STEPS_DROP) * metre) + FULL_BODY_TOP
+        const byWidth = 2 * (cellsHeight - height / 2 + (figureRoom / 2 + STEPS_DROP) * metre) + FULL_BODY_TOP
         const drop = STEPS_DROP / figureRoom
-        const byHeight = (SECTIONS_HEIGHT + drop * (height - FULL_BODY_TOP)) / (1 + drop)
-        return Math.max(RESTING_BOTTOM, Math.min(byWidth, byHeight))
+        const byHeight = (cellsHeight + drop * (height - FULL_BODY_TOP)) / (1 + drop)
+        return Math.min(byWidth, byHeight)
       }
 
       /** Where the full-body camera is between the whole figure (amount 0) and a part (1). */
@@ -528,9 +535,8 @@ export function CharacterPortrait3D({
           element.style.left = `${(((stonePoint.x + 1) / 2) * width).toFixed(1)}px`
           element.style.top = `${(((1 - stonePoint.y) / 2) * height).toFixed(1)}px`
           element.style.scale = (metre / STEPS_SCALE).toFixed(3)
-          // The sections fill what is left under the steps.
-          stonePoint.set(...STEPS_FOOT).project(camera)
-          element.parentElement?.style.setProperty('--under-steps', `${(((1 + stonePoint.y) / 2) * height).toFixed(1)}px`)
+          // The names wait until the cells stand in their place.
+          element.parentElement?.toggleAttribute('data-cells', cells?.inPlace ?? false)
           return
         }
         stonePoint.set(...STONE).project(camera)
@@ -845,6 +851,7 @@ export function CharacterPortrait3D({
         if (morphs) shownMorphs = wobble.follow(morphs, deltaSeconds, !isFullBody)
 
         evening?.update(deltaSeconds, camera, closeUpProgress)
+        cells?.update(deltaSeconds, restingRef.current)
         mixer.update(deltaSeconds)
         stance?.update(deltaSeconds)
       }
@@ -927,6 +934,9 @@ export function CharacterPortrait3D({
         // The stance places the arms itself.
         spreadArms(stance ? 0 : (looks?.armSpread ?? 0))
         renderer.render(scene, camera)
+        // With reduced motion the cells are there at once.
+        if (prefersReducedMotion) cells?.update(Infinity, restingRef.current)
+        cells?.draw(renderer, container.clientWidth)
         if (isFullBody) placeOnStone()
         // Like the blink, the lift must not be there when the mixer runs again.
         for (const { bone, animated } of arms) bone.quaternion.copy(animated)
@@ -1047,6 +1057,7 @@ export function CharacterPortrait3D({
         resizeObserver.disconnect()
         mixer.stopAllAction()
         evening?.dispose()
+        cells?.dispose()
         model.traverse((object) => {
           if (!(object instanceof THREE.Mesh)) return
           object.geometry.dispose()
