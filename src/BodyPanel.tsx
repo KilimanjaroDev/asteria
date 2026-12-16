@@ -60,7 +60,7 @@ export function BodyPanel({ sliders, current, values, language, labels, onSelect
       />
       <div className="body-parts" role="radiogroup" aria-label={labels.bodyBuild}>
         {sliders.map(({ id }) => (
-          <label key={id} className={`body-part${values[id] !== 0 ? ' is-changed' : ''}`} title={labels[id]}>
+          <label key={id} className={`body-part${values[id] !== 0 ? ' is-changed' : ''}`}>
             <input
               type="radio"
               name="bodyPart"

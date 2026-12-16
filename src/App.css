@@ -571,11 +571,6 @@
   pointer-events: auto;
 }
 
-.auth-card--build .character-heading {
-  grid-column: 1 / -1;
-  pointer-events: none;
-}
-
 .auth-card--build .body-panel {
   grid-row: 3;
   grid-column: 1 / -1;
@@ -613,8 +608,9 @@
   gap: 8px;
 }
 
-/* Only the signs; the words are for screen readers and the tooltip. */
-.body-panel__title .magic-reset {
+/* Only the signs; the words are for screen readers. */
+.body-panel__title .magic-reset,
+.stats-summary .magic-reset {
   justify-content: center;
   width: 38px;
   height: 38px;
@@ -622,12 +618,14 @@
   border-radius: 50%;
 }
 
-.body-panel__title .magic-reset svg {
+.body-panel__title .magic-reset svg,
+.stats-summary .magic-reset svg {
   width: 21px;
   height: 21px;
 }
 
-.body-panel__title .magic-reset span {
+.body-panel__title .magic-reset span,
+.stats-summary .magic-reset span {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -788,12 +786,6 @@
   font-style: italic;
   text-align: center;
   pointer-events: none;
-}
-
-/* Over the full-screen figure the hint leaves once it has been read. */
-.auth-card--build .body-stage__hint {
-  font-size: 13px;
-  animation: hint-out 900ms ease-in 6s forwards;
 }
 
 @keyframes hint-out {
@@ -1049,7 +1041,7 @@
 
 .stats-summary {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   color: var(--goal-ink);
@@ -1083,10 +1075,6 @@
     color: #fff3cf;
     text-shadow: 0 1px 3px rgba(37, 22, 42, 0.6), 0 0 8px #ffd585, 0 0 18px rgba(255, 190, 96, 0.95);
   }
-}
-
-.stats-summary .stats-summary__reset {
-  color: var(--goal-ink);
 }
 
 .stat-cards {

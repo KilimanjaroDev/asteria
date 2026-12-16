@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { PULSE_TIME, canAnimate, pulse } from './cardPulse'
+import { ResetButton } from './ResetButton'
 import { ShieldEmblem } from './ShieldEmblem'
 import { STATS, STAT_START, freeStatPoints, type StatId, type StatPoints } from './stats'
 
@@ -146,9 +147,7 @@ export function StatsPanel({ points, language, labels, onChange, onReset }: Stat
         <p className="stats-summary__free" role="status">
           {labels.freePoints} <strong ref={freeRef} className={free > 0 ? 'is-glowing' : undefined}>{free}</strong>
         </p>
-        <button type="button" className="text-link stats-summary__reset" onClick={onReset}>
-          {labels.resetStats}
-        </button>
+        <ResetButton label={labels.resetStats} disabled={Object.values(points).every((added) => added === 0)} onClick={onReset} />
       </div>
       <div className="stat-cards">
         {STATS.map((stat) => {

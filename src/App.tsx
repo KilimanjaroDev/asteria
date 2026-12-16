@@ -15,6 +15,7 @@ import { FaceScan } from './FaceScan'
 import { MagicChoices } from './MagicChoices'
 import { HAIR_STYLE_IDS, hairUrl, type HairStyleId } from './hairStyles'
 import { HERITAGES, HERITAGE_IDS, randomFace, type FaceSliderValues, type HeritageId } from './faceShape'
+import { ResetButton } from './ResetButton'
 import { StatsPanel } from './StatsPanel'
 import { NO_STAT_POINTS, changeStat, freeStatPoints, type StatPoints } from './stats'
 import {
@@ -158,7 +159,6 @@ const translations = {
       earWing: 'Stick out',
     },
     turnHint: 'Swipe to turn',
-    bodyHint: 'Swipe to turn, tap to poke',
     skinTone: 'Skin tone',
     skinToneOption: 'Skin tone {number}',
     hairColor: 'Hair colour',
@@ -337,7 +337,6 @@ const translations = {
       earWing: 'Відстань від голови',
     },
     turnHint: 'Проведи пальцем, щоб повернути',
-    bodyHint: 'Крути пальцем. А ще можна тицьнути!',
     skinTone: 'Колір шкіри',
     skinToneOption: 'Відтінок {number}',
     hairColor: 'Колір волосся',
@@ -693,7 +692,7 @@ function App() {
 
           {showBodyScreen && selectedGender ? (
             <form className="body-form" onSubmit={showStatsScreen ? handleStatsSubmit : showGoalScreen ? handleGoalSubmit : handleBodySubmit}>
-              <h2 className={`character-heading${showGoalScreen ? ' goal-heading' : ''}`} id="body-screen-title">
+              <h2 className={showGoalScreen ? 'character-heading goal-heading' : 'visually-hidden'} id="body-screen-title">
                 {showStatsScreen ? (
                   <Fragment key="stats">
                     <span>{text.statsHeadingStart}</span> <span>{text.statsHeadingEnd}</span>
@@ -717,7 +716,6 @@ function App() {
                   stoneRef={stoneRef}
                   appearance={appearance}
                 />
-                {!showGoalScreen && <p className="body-stage__hint" aria-hidden="true">{text.bodyHint}</p>}
               </div>
 
               {showStatsScreen ? (
@@ -875,6 +873,16 @@ function App() {
                     }))}
                     value={skinTone}
                     onSelect={setSkinTone}
+                    action={
+                      <ResetButton
+                        label={text.resetChoice}
+                        disabled={skinTone === null && eyeColorId === null}
+                        onClick={() => {
+                          setSkinTone(null)
+                          setEyeColorId(null)
+                        }}
+                      />
+                    }
                   />
                   <ColorRow
                     title={text.eyeColor}

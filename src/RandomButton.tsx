@@ -6,7 +6,7 @@ type RandomButtonProps = {
 /** Pill with a die. */
 export function RandomButton({ label, onClick }: RandomButtonProps) {
   return (
-    <button type="button" className="magic-reset" title={label} onClick={onClick}>
+    <button type="button" className="magic-reset" onClick={onClick}>
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <path
           fillRule="evenodd"
