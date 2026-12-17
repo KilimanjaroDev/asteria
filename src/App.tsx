@@ -479,6 +479,8 @@ function App() {
   const [showHomeScreen, setShowHomeScreen] = useState(false)
   /** The Player section, opened from the main screen. */
   const [showPlayerScreen, setShowPlayerScreen] = useState(false)
+  /** The Inventory: the stone wardrobe over the main screen. */
+  const [showInventory, setShowInventory] = useState(false)
   const [statPoints, setStatPoints] = useState<StatPoints>(NO_STAT_POINTS)
   // True once the player has moved on from the goal question: the scene has
   // opened, so the cards need not wait for the camera again.
@@ -684,7 +686,7 @@ function App() {
         src={backgroundMusic}
       />
       <section
-        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showHairScreen ? ' auth-card--hair' : ''}${showFaceScreen && !showBodyScreen ? ' auth-card--face' : ''}${showBodyScreen ? ' auth-card--body' : ''}${showBodyScreen && !showGoalScreen && !showHomeScreen ? ' auth-card--build' : ''}${showHomeScreen && !showPlayerScreen ? ' auth-card--home' : ''}${showGoalScreen || showPlayerScreen ? ' auth-card--goal' : ''}${showStatsScreen || showPlayerScreen ? ' auth-card--stats' : ''}${sceneSettled ? ' auth-card--settled' : ''}`}
+        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showHairScreen ? ' auth-card--hair' : ''}${showFaceScreen && !showBodyScreen ? ' auth-card--face' : ''}${showBodyScreen ? ' auth-card--body' : ''}${showBodyScreen && !showGoalScreen && !showHomeScreen ? ' auth-card--build' : ''}${showHomeScreen && !showPlayerScreen ? ' auth-card--home' : ''}${showInventory ? ' auth-card--inventory' : ''}${showGoalScreen || showPlayerScreen ? ' auth-card--goal' : ''}${showStatsScreen || showPlayerScreen ? ' auth-card--stats' : ''}${sceneSettled ? ' auth-card--settled' : ''}`}
         aria-labelledby={showBodyScreen ? 'body-screen-title' : showLookScreen ? 'look-screen-title' : showCharacterScreen ? 'character-screen-title' : showNameScreen ? 'name-screen-title' : 'brand-title'}
       >
         <img className="card-corner card-corner--top-left" src={cornerImage} alt="" aria-hidden="true" />
@@ -722,14 +724,14 @@ function App() {
                 </div>
               )}
               {showHomeScreen && !showPlayerScreen && (
-                <nav className="home-tabs" aria-label={text.homeTabs}>
+                <nav className="home-tabs" aria-label={text.homeTabs} inert={showInventory}>
                   {HOME_TABS.map((tab) => (
                     <button
                       key={tab}
                       type="button"
                       className="home-tab"
                       lang={language}
-                      onClick={tab === 'player' ? () => setShowPlayerScreen(true) : undefined}
+                      onClick={tab === 'player' ? () => setShowPlayerScreen(true) : tab === 'inventory' ? () => setShowInventory(true) : undefined}
                     >
                       <span className="home-tab__name">{text[`${tab}Tab`]}</span>
                     </button>
@@ -760,10 +762,17 @@ function App() {
                   stepBack={showStatsScreen || showHomeScreen}
                   focus={showHomeScreen ? undefined : bodyPart}
                   resting={showHomeScreen && !showPlayerScreen}
+                  wardrobeOpen={showInventory}
                   stoneRef={stoneRef}
                   appearance={appearance}
                 />
               </div>
+
+              {showInventory && (
+                <div className="inventory" role="dialog" aria-modal="true" aria-label={text.inventoryTab}>
+                  <BackButton label={text.back} onClick={() => setShowInventory(false)} />
+                </div>
+              )}
 
               {showPlayerScreen && (
                 <>

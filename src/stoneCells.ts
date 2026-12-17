@@ -46,7 +46,7 @@ const PROPS: readonly {
  * The paint over the white plaster of the model, as linear red, green and blue.
  * Under the warm lights below it comes out as the parchment colour of the app, #f0e2c1.
  */
-const CELLS_PAINT = [1.16, 1.135, 1] as const
+export const CELLS_PAINT = [1.16, 1.135, 1] as const
 
 /** The part of the model in view, in metres, measured in the plane of the cornice. */
 const VIEW_WIDTH = 1.704

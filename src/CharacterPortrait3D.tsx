@@ -3,6 +3,7 @@ import type { Mesh } from 'three'
 import type { BodyAppearance, BodySliderId } from './bodyShape'
 import { createEveningScene, loadArch } from './eveningScene'
 import { CELLS_RATIO, loadStoneCells, type StoneCells } from './stoneCells'
+import { loadStoneWardrobe, type StoneWardrobe } from './stoneWardrobe'
 import { createShaper } from './shapedMesh'
 import { createLegPress } from './legPress'
 import { createStance } from './stance'
@@ -46,6 +47,8 @@ type CharacterPortrait3DProps = {
   focus?: BodySliderId
   /** Full-body view only: there are no controls below, so the figure stands lower. */
   resting?: boolean
+  /** The Inventory is open: the stone wardrobe stands over the main screen. */
+  wardrobeOpen?: boolean
   /**
    * Full-body view only: an element of the page that is kept on a stone of the
    * arch, or on the steps, with which it also grows and shrinks, when `resting`.
@@ -344,6 +347,7 @@ export function CharacterPortrait3D({
   faceEditing = false,
   focus,
   resting = false,
+  wardrobeOpen = false,
   stoneRef,
   appearance,
 }: CharacterPortrait3DProps) {
@@ -359,6 +363,7 @@ export function CharacterPortrait3D({
   const faceEditingRef = useRef(faceEditing)
   const focusRef = useRef(focus)
   const restingRef = useRef(resting)
+  const wardrobeOpenRef = useRef(wardrobeOpen)
   /** Draws a frame now; set while the animation loop is not running. */
   const redrawRef = useRef<(() => void) | undefined>(undefined)
 
@@ -379,8 +384,9 @@ export function CharacterPortrait3D({
     faceEditingRef.current = faceEditing
     focusRef.current = focus
     restingRef.current = resting
+    wardrobeOpenRef.current = wardrobeOpen
     redrawRef.current?.()
-  }, [closeUp, stepBack, turnable, faceEditing, focus, resting])
+  }, [closeUp, stepBack, turnable, faceEditing, focus, resting, wardrobeOpen])
 
   useEffect(() => {
     const host = hostRef.current
@@ -434,6 +440,20 @@ export function CharacterPortrait3D({
             redrawRef.current?.()
           })
           .catch((error: unknown) => console.warn('The stone cells could not be loaded.', error))
+      }
+      // The wardrobe is loaded once the player is on the main screen.
+      let wardrobe: StoneWardrobe | undefined
+      let wardrobeAsked = false
+      function askForWardrobe() {
+        if (wardrobeAsked || !restingRef.current) return
+        wardrobeAsked = true
+        loadStoneWardrobe(THREE, loader)
+          .then((loaded) => {
+            if (disposed) return loaded.dispose()
+            wardrobe = loaded
+            redrawRef.current?.()
+          })
+          .catch((error: unknown) => console.warn('The stone wardrobe could not be loaded.', error))
       }
       const model = gltf.scene
       scene.add(model)
@@ -852,6 +872,7 @@ export function CharacterPortrait3D({
 
         evening?.update(deltaSeconds, camera, closeUpProgress)
         cells?.update(deltaSeconds, restingRef.current)
+        wardrobe?.update(deltaSeconds, wardrobeOpenRef.current)
         mixer.update(deltaSeconds)
         stance?.update(deltaSeconds)
       }
@@ -934,9 +955,14 @@ export function CharacterPortrait3D({
         // The stance places the arms itself.
         spreadArms(stance ? 0 : (looks?.armSpread ?? 0))
         renderer.render(scene, camera)
-        // With reduced motion the cells are there at once.
-        if (prefersReducedMotion) cells?.update(Infinity, restingRef.current)
+        // With reduced motion the cells and the wardrobe are there at once.
+        if (prefersReducedMotion) {
+          cells?.update(Infinity, restingRef.current)
+          wardrobe?.update(Infinity, wardrobeOpenRef.current)
+        }
         cells?.draw(renderer, container.clientWidth)
+        askForWardrobe()
+        wardrobe?.draw(renderer, container.clientWidth, container.clientHeight)
         if (isFullBody) placeOnStone()
         // Like the blink, the lift must not be there when the mixer runs again.
         for (const { bone, animated } of arms) bone.quaternion.copy(animated)
@@ -1058,6 +1084,7 @@ export function CharacterPortrait3D({
         mixer.stopAllAction()
         evening?.dispose()
         cells?.dispose()
+        wardrobe?.dispose()
         model.traverse((object) => {
           if (!(object instanceof THREE.Mesh)) return
           object.geometry.dispose()

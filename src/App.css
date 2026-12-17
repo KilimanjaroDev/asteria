@@ -722,6 +722,32 @@
   content: none;
 }
 
+/* The Inventory: the 3D view draws the stone wardrobe over the whole main screen
+   (see stoneWardrobe.ts); this lies on top and keeps swipes from the figure. */
+.inventory {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+}
+
+/* In the dark corner beside the left gable. */
+.inventory .screen-back {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: 12px;
+  animation: goal-in 400ms ease-out 500ms backwards;
+}
+
+.home-steps,
+.home-tabs {
+  transition: opacity 300ms ease-out;
+}
+
+.auth-card--inventory .home-steps,
+.auth-card--inventory .home-tabs {
+  opacity: 0;
+}
+
 /* Where the stone arch is in view, it is the only frame. */
 .auth-card--build::before,
 .auth-card--build .card-corner,
@@ -2566,7 +2592,8 @@
   .body-panel__name,
   .auth-card--goal .body-stage::after,
   .auth-card--goal .character-continue,
-  .auth-card--goal .screen-back {
+  .auth-card--goal .screen-back,
+  .inventory .screen-back {
     animation: none;
   }
 
