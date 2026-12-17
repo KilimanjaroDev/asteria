@@ -15,6 +15,7 @@ import { FaceScan } from './FaceScan'
 import { MagicChoices } from './MagicChoices'
 import { HAIR_STYLE_IDS, hairUrl, type HairStyleId } from './hairStyles'
 import { HERITAGES, HERITAGE_IDS, randomFace, type FaceSliderValues, type HeritageId } from './faceShape'
+import { PlayerPanel } from './PlayerPanel'
 import { ResetButton } from './ResetButton'
 import { StatsPanel } from './StatsPanel'
 import { NO_STAT_POINTS, changeStat, freeStatPoints, type StatPoints } from './stats'
@@ -474,6 +475,8 @@ function App() {
   const [showStatsScreen, setShowStatsScreen] = useState(false)
   // The main screen keeps the scene too: the camera steps back to the whole figure.
   const [showHomeScreen, setShowHomeScreen] = useState(false)
+  /** The Player section, opened from the main screen. */
+  const [showPlayerScreen, setShowPlayerScreen] = useState(false)
   const [statPoints, setStatPoints] = useState<StatPoints>(NO_STAT_POINTS)
   // True once the player has moved on from the goal question: the scene has
   // opened, so the cards need not wait for the camera again.
@@ -504,7 +507,7 @@ function App() {
 
   useLayoutEffect(() => {
     if (showLookScreen || showBodyScreen || showGoalScreen) window.scrollTo(0, 0)
-  }, [showLookScreen, lookStep, showBodyScreen, showGoalScreen])
+  }, [showLookScreen, lookStep, showBodyScreen, showGoalScreen, showPlayerScreen])
 
   function showPrototypeMessage(message: string) {
     setNotice(message)
@@ -679,7 +682,7 @@ function App() {
         src={backgroundMusic}
       />
       <section
-        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showHairScreen ? ' auth-card--hair' : ''}${showFaceScreen && !showBodyScreen ? ' auth-card--face' : ''}${showBodyScreen ? ' auth-card--body' : ''}${showBodyScreen && !showGoalScreen && !showHomeScreen ? ' auth-card--build' : ''}${showHomeScreen ? ' auth-card--home' : ''}${showGoalScreen ? ' auth-card--goal' : ''}${showStatsScreen ? ' auth-card--stats' : ''}${sceneSettled ? ' auth-card--settled' : ''}`}
+        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showHairScreen ? ' auth-card--hair' : ''}${showFaceScreen && !showBodyScreen ? ' auth-card--face' : ''}${showBodyScreen ? ' auth-card--body' : ''}${showBodyScreen && !showGoalScreen && !showHomeScreen ? ' auth-card--build' : ''}${showHomeScreen && !showPlayerScreen ? ' auth-card--home' : ''}${showGoalScreen || showPlayerScreen ? ' auth-card--goal' : ''}${showStatsScreen || showPlayerScreen ? ' auth-card--stats' : ''}${sceneSettled ? ' auth-card--settled' : ''}`}
         aria-labelledby={showBodyScreen ? 'body-screen-title' : showLookScreen ? 'look-screen-title' : showCharacterScreen ? 'character-screen-title' : showNameScreen ? 'name-screen-title' : 'brand-title'}
       >
         <img className="card-corner card-corner--top-left" src={cornerImage} alt="" aria-hidden="true" />
@@ -705,7 +708,8 @@ function App() {
           {showBodyScreen && selectedGender ? (
             <form className="body-form" onSubmit={showStatsScreen ? handleStatsSubmit : showGoalScreen ? handleGoalSubmit : handleBodySubmit}>
               {showHomeScreen && selectedGoal && (
-                <div ref={stoneRef} className="home-steps">
+                // A new key: the 3D view has set its own place and size on the one on the steps.
+                <div key={showPlayerScreen ? 'player' : 'steps'} ref={showPlayerScreen ? undefined : stoneRef} className={showPlayerScreen ? 'player-heading' : 'home-steps'}>
                   <header className={`home-header home-header--${selectedGoal}`}>
                     <PathEmblem goal={selectedGoal} />
                     <h2 className={`home-header__name${playerName.length > 12 ? ' home-header__name--long' : ''}`} id="body-screen-title">{playerName}</h2>
@@ -715,10 +719,16 @@ function App() {
                   </header>
                 </div>
               )}
-              {showHomeScreen && (
+              {showHomeScreen && !showPlayerScreen && (
                 <nav className="home-tabs" aria-label={text.homeTabs}>
                   {HOME_TABS.map((tab) => (
-                    <button key={tab} type="button" className="home-tab" lang={language}>
+                    <button
+                      key={tab}
+                      type="button"
+                      className="home-tab"
+                      lang={language}
+                      onClick={tab === 'player' ? () => setShowPlayerScreen(true) : undefined}
+                    >
                       <span className="home-tab__name">{text[`${tab}Tab`]}</span>
                     </button>
                   ))}
@@ -744,14 +754,21 @@ function App() {
                   modelUrl={CHARACTER_MODEL_URLS[selectedGender]}
                   hairUrl={hairUrl(selectedGender, hairStyleId)}
                   framing="fullBody"
-                  closeUp={showGoalScreen}
+                  closeUp={showGoalScreen || showPlayerScreen}
                   stepBack={showStatsScreen || showHomeScreen}
                   focus={showHomeScreen ? undefined : bodyPart}
-                  resting={showHomeScreen}
+                  resting={showHomeScreen && !showPlayerScreen}
                   stoneRef={stoneRef}
                   appearance={appearance}
                 />
               </div>
+
+              {showPlayerScreen && (
+                <>
+                  <PlayerPanel points={statPoints} language={language} labels={text} />
+                  <BackButton label={text.back} onClick={() => setShowPlayerScreen(false)} />
+                </>
+              )}
 
               {!showHomeScreen && (
                 <>

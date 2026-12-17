@@ -28,8 +28,13 @@ const HAZE = '#081026'
 const WOODS = '#0a152e'
 /** The arch with its steps; its floor is at height 0. */
 const ARCH_URL = '/models/scene/arch.glb'
-/** Brightens the stone, whose photo is too dark for the scene. */
+/** Brightens the stone of the cells (see stoneCells.ts). */
 export const ARCH_BRIGHTNESS = 1.4
+/**
+ * The paint over the white plaster of the arch and its wall, as linear red, green and blue. The
+ * lilac evening light turns it into the parchment colour of the cells of the main screen.
+ */
+const ARCH_PAINT = [1.02, 1.2, 0.93] as const
 /** Metres from the floor of the arch down to the grass. */
 const GRASS_DEPTH = 0.23
 
@@ -191,7 +196,9 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene, arch?
       object.receiveShadow = true
       keep(object.geometry)
       const material = keep(object.material as ThreeModule.MeshStandardMaterial)
-      material.color.setScalar(ARCH_BRIGHTNESS)
+      material.color.setRGB(...ARCH_PAINT)
+      // The stones are open at the back, so their fronts cast the shadows.
+      material.shadowSide = THREE.DoubleSide
       for (const texture of [material.map, material.normalMap]) {
         if (!texture) continue
         texture.anisotropy = 8
@@ -221,7 +228,7 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene, arch?
   keyLight.position.set(-1.1, 2.2, 2.6)
   keyLight.castShadow = true
   keyLight.shadow.mapSize.set(1024, 1024)
-  keyLight.shadow.radius = 4
+  keyLight.shadow.radius = 2
   keyLight.shadow.bias = -0.0005
   keyLight.shadow.normalBias = 0.02
   keyLight.target.position.set(0, 1.2, 0)
