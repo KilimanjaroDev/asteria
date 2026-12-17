@@ -22,9 +22,33 @@ export const GARMENTS: Record<'woman' | 'man', readonly GarmentId[]> = {
 const garmentUrl = (id: GarmentId) => `${import.meta.env.BASE_URL}models/clothes/male-${id}.glb`
 
 /** Rest height (metres) above which the shirt hangs over the trousers: there they are not drawn. */
-const UNDER_SHIRT = 0.87
+const UNDER_SHIRT = 0.78
 /** The same for the underwear. */
-const UNDERWEAR_UNDER_SHIRT = 0.82
+const UNDERWEAR_UNDER_SHIRT = 0.79
+
+/**
+ * A belly does not grow in a straight line, so cloth that only followed the shape keys of the body would cut
+ * into it half way. The trousers have corrections of their own, each made for one place of the weight slider
+ * (`body_belly_40` is 0.4), and pass from one to the next.
+ */
+const BELLY_KEY = 'body_belly_'
+const BELLY_FROM = 0.25
+function bellyMorphs(names: readonly string[], morphs: Record<string, number>) {
+  const steps = names
+    .filter((name) => name.startsWith(BELLY_KEY))
+    .map((name) => ({ name, at: Number(name.slice(BELLY_KEY.length)) / 100 }))
+    .sort((a, b) => a.at - b.at)
+  // The weight slider, read back from the fat (see heavyMorphs in bodyShape.ts).
+  const weight = BELLY_FROM + (morphs.body_fat ?? 0) * (1 - BELLY_FROM)
+  return Object.fromEntries(
+    steps.map(({ name, at }, index) => {
+      const before = steps[index - 1]?.at ?? BELLY_FROM
+      const after = steps[index + 1]?.at ?? Infinity
+      const strength = weight <= at ? (weight - before) / (at - before) : 1 - (weight - at) / (after - at)
+      return [name, Math.max(strength, 0)]
+    }),
+  )
+}
 
 export type Clothes = {
   /** Puts on exactly these; each is loaded when first worn or shown. */
@@ -105,7 +129,9 @@ export function createClothes(
     const covers = Uint8Array.from({ length: covered.count }, (_, vertex) => (bits[vertex >> 3] >> (vertex & 7)) & 1)
 
     mesh.geometry.setAttribute('restPoint', mesh.geometry.attributes.position.clone())
-    const applyShape = createShaper(THREE, [mesh], [], mesh)
+    const names = Object.keys(mesh.morphTargetDictionary ?? {})
+    const shapeCloth = createShaper(THREE, [mesh], [], mesh)
+    const applyShape: typeof shapeCloth = (morphs) => shapeCloth({ ...morphs, ...bellyMorphs(names, morphs) })
     const inverses = mesh.skeleton.boneInverses
     mesh.visible = false
     mesh.frustumCulled = false
