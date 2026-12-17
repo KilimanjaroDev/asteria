@@ -15,6 +15,8 @@ type Three = typeof ThreeModule
 export type Underwear = {
   /** Lays the cloth over the body's present shape. */
   fit: () => void
+  /** Takes the underwear out of sight: all of it under trousers, or what lies above a rest height (metres). */
+  hide: (whole: boolean, above?: number) => void
 }
 
 const LINEN = '#e9e4da'
@@ -129,20 +131,25 @@ export function createUnderwear(
   if (!index) throw new Error('Body mesh has no index')
   const rest = skin.attributes.position
 
+  const skinShown = { value: 0 }
+  const hiddenAbove = { value: 10 }
   skin.setAttribute('restPoint', rest.clone())
   skinMaterial.onBeforeCompile = (shader) => {
-    shader.vertexShader = `attribute vec3 restPoint;\nvarying vec3 vRestPoint;\n${shader.vertexShader.replace(
+    // `covered` marks the skin under the clothes that are on (see clothes.ts).
+    shader.vertexShader = `attribute vec3 restPoint;\nattribute float covered;\nvarying float vCovered;\nvarying vec3 vRestPoint;\n${shader.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\nvRestPoint = restPoint;',
+      '#include <begin_vertex>\nvRestPoint = restPoint;\nvCovered = covered;',
     )}`
     const zones = CLOTH_ZONES[wearer]
       .map(([low, high, side]) => `(abs(vRestPoint.x) < ${side.toFixed(3)} && vRestPoint.y > ${low.toFixed(3)} && vRestPoint.y < ${high.toFixed(3)})`)
       .join(' || ')
-    shader.fragmentShader = `varying vec3 vRestPoint;\n${CUT[wearer]}\n${shader.fragmentShader.replace(
+    shader.uniforms.skinShown = skinShown
+    shader.fragmentShader = `uniform float skinShown;\nvarying float vCovered;\nvarying vec3 vRestPoint;\n${CUT[wearer]}\n${shader.fragmentShader.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
+      if (vCovered > 0.5) discard;
       float band;
-      if ((${zones}) && cut(vRestPoint, band) < -${SKIN_UNDERLAP}) discard;`,
+      if (skinShown < 0.5 && (${zones}) && cut(vRestPoint, band) < -${SKIN_UNDERLAP}) discard;`,
     )}`
     legPress?.patch(shader)
   }
@@ -207,13 +214,15 @@ export function createUnderwear(
 
   const material = new THREE.MeshStandardMaterial({ color: LINEN, emissive: LINEN_GLOW, roughness: 0.95, alphaToCoverage: true, side: THREE.DoubleSide })
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.hiddenAbove = hiddenAbove
     shader.vertexShader = `attribute vec3 restPoint;\nvarying vec3 vRestPoint;\n${shader.vertexShader.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\nvRestPoint = restPoint;',
     )}`
-    shader.fragmentShader = `varying vec3 vRestPoint;\n${CUT[wearer]}\n${shader.fragmentShader.replace(
+    shader.fragmentShader = `uniform float hiddenAbove;\nvarying vec3 vRestPoint;\n${CUT[wearer]}\n${shader.fragmentShader.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
+      if (vRestPoint.y > hiddenAbove) discard;
       float band;
       float edge = cut(vRestPoint, band);
       diffuseColor.a = clamp(0.5 - edge / max(fwidth(edge), 1e-5), 0.0, 1.0);
@@ -365,5 +374,10 @@ export function createUnderwear(
     geometry.computeVertexNormals()
   }
   fit()
-  return { fit }
+  function hide(whole: boolean, above = 10) {
+    cloth.visible = !whole
+    skinShown.value = Number(whole)
+    hiddenAbove.value = above
+  }
+  return { fit, hide }
 }

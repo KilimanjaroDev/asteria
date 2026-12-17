@@ -1,7 +1,21 @@
 import type * as ThreeModule from 'three'
 import { ARCH_BRIGHTNESS } from './eveningScene'
 import { CELLS_PAINT } from './stoneCells'
+import type { GarmentId } from './clothes'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+
+/** The niches for the clothes: middle and size in metres. */
+const NICHES: Record<GarmentId, { x: number; y: number; width: number; height: number }> = {
+  shirt: { x: 0, y: 1.02, width: 0.34, height: 0.87 },
+  trousers: { x: 0.405, y: 0.595, width: 0.26, height: 0.98 },
+}
+/** Depth of the back of a niche, and the part of its width and height that a thing takes. */
+const NICHE_BACK = -0.17
+const NICHE_FILL = 0.88
+/** Things are pressed flatter than they are, as if hung on the wall. */
+const FLATNESS = 0.55
+/** Light left on a garment that is taken off. */
+const OFF_SHADE = 0.3
 
 type Three = typeof ThreeModule
 
@@ -15,6 +29,12 @@ export type StoneWardrobe = {
   update: (deltaSeconds: number, shown: boolean) => void
   /** Draws the wardrobe over the finished frame. */
   draw: (renderer: ThreeModule.WebGLRenderer, width: number, height: number) => void
+  /** Hangs a garment in its niche. */
+  hang: (id: GarmentId, garment: ThreeModule.Mesh) => void
+  /** Lights the garments that are on; the others hang in the shade. */
+  mark: (worn: readonly GarmentId[]) => void
+  /** A niche on the screen, in CSS pixels. */
+  nicheAt: (id: GarmentId, width: number, height: number) => { left: number; top: number; width: number; height: number }
   dispose: () => void
 }
 
@@ -112,6 +132,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
 
   /** How far the wardrobe has risen, 0 to 1. */
   let risen = 0
+  const hung = new Map<GarmentId, { material: ThreeModule.MeshStandardMaterial; color: ThreeModule.Color }>()
 
   return {
     update(deltaSeconds, shown) {
@@ -130,6 +151,37 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
       renderer.render(scene, camera)
       renderer.setViewport(0, 0, width, height)
       renderer.autoClear = true
+    },
+    hang(id, garment) {
+      const niche = NICHES[id]
+      const geometry = garment.geometry
+      geometry.computeBoundingBox()
+      const size = geometry.boundingBox?.getSize(new THREE.Vector3()) ?? new THREE.Vector3(1, 1, 1)
+      const scale = Math.min(niche.width / size.x, niche.height / size.y) * NICHE_FILL
+      garment.scale.set(scale, scale, scale * FLATNESS)
+      garment.position.set(niche.x, niche.y, NICHE_BACK + (size.z / 2) * scale * FLATNESS + 0.01)
+      garment.castShadow = true
+      garment.receiveShadow = true
+      scene.add(garment)
+      keyLight.shadow.needsUpdate = true
+      const material = garment.material as ThreeModule.MeshStandardMaterial
+      hung.set(id, { material, color: material.color.clone() })
+      disposables.push(geometry, material)
+    },
+    mark(worn) {
+      for (const [id, { material, color }] of hung) material.color.copy(color).multiplyScalar(worn.includes(id) ? 1 : OFF_SHADE)
+    },
+    nicheAt(id, width, height) {
+      fit(width, height)
+      camera.updateMatrixWorld()
+      const niche = NICHES[id]
+      const corner = (x: number, y: number) => {
+        const point = new THREE.Vector3(niche.x + (x * niche.width) / 2, niche.y + (y * niche.height) / 2, 0).project(camera)
+        return [((point.x + 1) / 2) * width, ((1 - point.y) / 2) * height]
+      }
+      const [left, top] = corner(-1, 1)
+      const [right, bottom] = corner(1, -1)
+      return { left, top, width: right - left, height: bottom - top }
     },
     dispose() {
       for (const item of disposables) item.dispose()

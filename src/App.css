@@ -730,6 +730,29 @@
   inset: 0;
 }
 
+/* A niche with a garment: touched, it puts the garment on or takes it off. The 3D view sets its place. */
+.niche {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  cursor: pointer;
+  transition: box-shadow 300ms ease-out;
+  animation: goal-in 400ms ease-out 700ms backwards;
+}
+
+.niche[aria-pressed='true'] {
+  box-shadow:
+    inset 0 0 18px rgb(255 196 92 / 55%),
+    0 0 12px rgb(255 196 92 / 45%);
+}
+
+.niche:focus-visible {
+  outline: 2px solid #ffd98a;
+  outline-offset: 2px;
+}
+
 /* In the dark corner beside the left gable. */
 .inventory .screen-back {
   position: absolute;

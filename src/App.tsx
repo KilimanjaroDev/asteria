@@ -9,6 +9,7 @@ import { GOALS, type GoalId } from './goals'
 import { BackButton } from './BackButton'
 import { BodyPanel } from './BodyPanel'
 import { pulse } from './cardPulse'
+import { GARMENTS, type GarmentId } from './clothes'
 import { ColorRow } from './ColorRow'
 import { FacePanel } from './FacePanel'
 import { FaceScan } from './FaceScan'
@@ -198,6 +199,8 @@ const translations = {
     pathOf: 'Path of the',
     homeTabs: 'Sections',
     inventoryTab: 'Inventory',
+    shirt: 'Linen shirt',
+    trousers: 'Trousers',
     playerTab: 'Player',
     questsTab: 'Quest Log',
     libraryTab: 'Library',
@@ -381,6 +384,8 @@ const translations = {
     pathOf: 'Шлях',
     homeTabs: 'Розділи',
     inventoryTab: 'Інвентар',
+    shirt: 'Полотняна сорочка',
+    trousers: 'Штани',
     playerTab: 'Герой',
     questsTab: 'Квест лог',
     libraryTab: 'Бібліотека',
@@ -481,6 +486,9 @@ function App() {
   const [showPlayerScreen, setShowPlayerScreen] = useState(false)
   /** The Inventory: the stone wardrobe over the main screen. */
   const [showInventory, setShowInventory] = useState(false)
+  /** The clothes that are on. Every garment but the underwear is put on and taken off in the Inventory. */
+  const [worn, setWorn] = useState<readonly GarmentId[]>([])
+  const nichesRef = useRef<HTMLDivElement>(null)
   const [statPoints, setStatPoints] = useState<StatPoints>(NO_STAT_POINTS)
   // True once the player has moved on from the goal question: the scene has
   // opened, so the cards need not wait for the camera again.
@@ -763,13 +771,27 @@ function App() {
                   focus={showHomeScreen ? undefined : bodyPart}
                   resting={showHomeScreen && !showPlayerScreen}
                   wardrobeOpen={showInventory}
+                  worn={worn}
+                  garments={GARMENTS[selectedGender]}
+                  nichesRef={nichesRef}
                   stoneRef={stoneRef}
                   appearance={appearance}
                 />
               </div>
 
               {showInventory && (
-                <div className="inventory" role="dialog" aria-modal="true" aria-label={text.inventoryTab}>
+                <div ref={nichesRef} className="inventory" role="dialog" aria-modal="true" aria-label={text.inventoryTab}>
+                  {GARMENTS[selectedGender].map((garment) => (
+                    <button
+                      key={garment}
+                      type="button"
+                      className="niche"
+                      data-garment={garment}
+                      aria-label={text[garment]}
+                      aria-pressed={worn.includes(garment)}
+                      onClick={() => setWorn((now) => (now.includes(garment) ? now.filter((other) => other !== garment) : [...now, garment]))}
+                    />
+                  ))}
                   <BackButton label={text.back} onClick={() => setShowInventory(false)} />
                 </div>
               )}

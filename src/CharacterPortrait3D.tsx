@@ -8,6 +8,7 @@ import { createShaper } from './shapedMesh'
 import { createLegPress } from './legPress'
 import { createStance } from './stance'
 import { createUnderwear } from './underwear'
+import { createClothes, type GarmentId } from './clothes'
 import { createWobble } from './wobble'
 
 type ScreenSide = 'left' | 'right'
@@ -49,6 +50,12 @@ type CharacterPortrait3DProps = {
   resting?: boolean
   /** The Inventory is open: the stone wardrobe stands over the main screen. */
   wardrobeOpen?: boolean
+  /** The clothes that are on. */
+  worn?: readonly GarmentId[]
+  /** All clothes there are for this figure; they hang in the wardrobe. */
+  garments?: readonly GarmentId[]
+  /** Holds an element with `data-garment` for each niche; the view lays them over the niches. */
+  nichesRef?: RefObject<HTMLElement | null>
   /**
    * Full-body view only: an element of the page that is kept on a stone of the
    * arch, or on the steps, with which it also grows and shrinks, when `resting`.
@@ -140,6 +147,9 @@ const STEP_BACK_HEAD_AT = 0.25
 const DRAG_TURN = 0.012
 /** Radians the upper arms lift away from the heaviest body. */
 const ARM_SPREAD = 0.26
+/** Arms straight down (in the units of the spread), as clothes hang in the wardrobe. */
+const ARMS_DOWN = -0.9
+const NO_GARMENTS: readonly GarmentId[] = []
 /** How fast the figure turns to face the camera for the close-up (1/s). */
 const TURN_BACK_RATE = 3
 
@@ -348,6 +358,9 @@ export function CharacterPortrait3D({
   focus,
   resting = false,
   wardrobeOpen = false,
+  worn = NO_GARMENTS,
+  garments = NO_GARMENTS,
+  nichesRef,
   stoneRef,
   appearance,
 }: CharacterPortrait3DProps) {
@@ -364,6 +377,10 @@ export function CharacterPortrait3D({
   const focusRef = useRef(focus)
   const restingRef = useRef(resting)
   const wardrobeOpenRef = useRef(wardrobeOpen)
+  const wornRef = useRef(worn)
+  const garmentsRef = useRef(garments)
+  /** Puts on the wanted clothes; set once the model is loaded. */
+  const wearClothesRef = useRef<(() => void) | undefined>(undefined)
   /** Draws a frame now; set while the animation loop is not running. */
   const redrawRef = useRef<(() => void) | undefined>(undefined)
 
@@ -376,6 +393,12 @@ export function CharacterPortrait3D({
     hairUrlRef.current = hairUrl
     wearHairRef.current?.()
   }, [hairUrl])
+
+  useEffect(() => {
+    wornRef.current = worn
+    garmentsRef.current = garments
+    wearClothesRef.current?.()
+  }, [worn, garments])
 
   useEffect(() => {
     closeUpRef.current = closeUp
@@ -451,6 +474,17 @@ export function CharacterPortrait3D({
           .then((loaded) => {
             if (disposed) return loaded.dispose()
             wardrobe = loaded
+            for (const id of garmentsRef.current) {
+              clothes
+                ?.still(id)
+                .then((still) => {
+                  if (disposed) return
+                  loaded.hang(id, still)
+                  loaded.mark(wornRef.current)
+                  redrawRef.current?.()
+                })
+                .catch((error: unknown) => console.warn('A garment could not be loaded.', error))
+            }
             redrawRef.current?.()
           })
           .catch((error: unknown) => console.warn('The stone wardrobe could not be loaded.', error))
@@ -623,6 +657,14 @@ export function CharacterPortrait3D({
       body.material = skin
       const legPress = stance ? createLegPress(THREE) : undefined
       const underwear = body instanceof THREE.SkinnedMesh ? createUnderwear(THREE, body, skin, isWoman ? 'woman' : 'man', legPress) : undefined
+      const clothes =
+        stance && underwear && body instanceof THREE.SkinnedMesh
+          ? createClothes(THREE, loader, model, body, underwear, legPress, (bake) => {
+              spreadArms(ARMS_DOWN)
+              bake()
+              for (const { bone, animated } of arms) bone.quaternion.copy(animated)
+            })
+          : undefined
       if (isFullBody) {
         renderer.shadowMap.enabled = true
         renderer.shadowMap.type = THREE.PCFShadowMap
@@ -893,7 +935,8 @@ export function CharacterPortrait3D({
           applyShape(shape)
           wornHair.applyShape?.(shape)
           underwear?.fit()
-          stance?.measure()
+          clothes?.applyShape(shape)
+          stance?.measure(clothes?.worn())
         }
 
         // The portrait camera is fixed to the head, so only the full view scales.
@@ -964,10 +1007,33 @@ export function CharacterPortrait3D({
         askForWardrobe()
         wardrobe?.draw(renderer, container.clientWidth, container.clientHeight)
         if (isFullBody) placeOnStone()
+        placeNiches()
         // Like the blink, the lift must not be there when the mixer runs again.
         for (const { bone, animated } of arms) bone.quaternion.copy(animated)
         stance?.restore()
         for (const [index, value] of animated) bodyInfluences[index] = value
+      }
+
+      /** Lays the page's elements over the niches of the wardrobe. */
+      function placeNiches() {
+        if (!wardrobe || !wardrobeOpenRef.current) return
+        for (const element of nichesRef?.current?.querySelectorAll<HTMLElement>('[data-garment]') ?? []) {
+          const place = wardrobe.nicheAt(element.dataset.garment as GarmentId, container.clientWidth, container.clientHeight)
+          for (const [side, value] of Object.entries(place)) element.style.setProperty(side, `${value.toFixed(1)}px`)
+        }
+      }
+
+      async function wearClothes() {
+        if (!clothes) return
+        wardrobe?.mark(wornRef.current)
+        try {
+          await clothes.wear(wornRef.current)
+        } catch (error) {
+          console.warn('A garment could not be put on.', error)
+        }
+        if (disposed) return
+        stance?.measure(clothes.worn())
+        redrawRef.current?.()
       }
 
       function renderFrame() {
@@ -990,8 +1056,9 @@ export function CharacterPortrait3D({
       }
 
       wearHairRef.current = () => void wearHair()
+      wearClothesRef.current = () => void wearClothes()
       // The chosen hair is on before the figure is first shown.
-      await wearHair()
+      await Promise.all([wearHair(), wearClothes()])
       if (disposed) {
         renderer.dispose()
         return
@@ -1111,7 +1178,7 @@ export function CharacterPortrait3D({
       cleanup()
       setIsReady(false)
     }
-  }, [modelUrl, partnerSide, framing, stoneRef])
+  }, [modelUrl, partnerSide, framing, stoneRef, nichesRef])
 
   return (
     <span

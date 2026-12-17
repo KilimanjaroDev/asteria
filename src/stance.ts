@@ -13,8 +13,8 @@ type Bone = ThreeModule.Object3D
  * the body, or rest on it, however wide it is.
  */
 export type Stance = {
-  /** Reads how wide the body is. Call whenever its shape changes. */
-  measure: () => void
+  /** Reads how wide the body is, with the clothes it wears. Call whenever either changes. */
+  measure: (clothes?: readonly ThreeModule.SkinnedMesh[]) => void
   update: (deltaSeconds: number) => void
   /**
    * Poses the bones on top of the running clip. `closeUp` (0 to 1) calms the
@@ -209,17 +209,47 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
   const restPelvis = placeOf(pelvis)
   const restPelvisTurn = turnOf(pelvis)
 
-  // The trunk and the thighs: what the arms must keep clear of.
-  const { skinIndex, skinWeight } = body.geometry.attributes
-  const restPlace = body.geometry.attributes.position.clone()
-  const trunk: number[] = []
-  for (let vertex = 0; vertex < restPlace.count; vertex += 1) {
-    let strongest = 0
-    for (let i = 1; i < 4; i += 1) {
-      if (skinWeight.getComponent(vertex, i) > skinWeight.getComponent(vertex, strongest)) strongest = i
+  // How far the hip and thigh stand out at each height and depth, from its triangles
+  // (the two sides are alike; the left one is read).
+  const CELL = 0.015
+  const HIP_LOW = restPelvis.y - 0.36
+  const HIP_BACK = restPelvis.z - 0.3
+  const ROWS = 40
+  const COLUMNS = 42
+  const hipOut = new Float32Array(ROWS * COLUMNS)
+
+  // The trunk and the thighs, bare and in clothes: what the arms must keep clear of.
+  type Layer = { place: () => ThreeModule.BufferAttribute | ThreeModule.InterleavedBufferAttribute; trunk: number[]; hipTriangles: [number, number, number][] }
+  function readLayer(body: ThreeModule.SkinnedMesh): Layer {
+    const { skinIndex, skinWeight } = body.geometry.attributes
+    const restPlace = body.geometry.attributes.position
+    const trunk: number[] = []
+    for (let vertex = 0; vertex < restPlace.count; vertex += 1) {
+      let strongest = 0
+      for (let i = 1; i < 4; i += 1) {
+        if (skinWeight.getComponent(vertex, i) > skinWeight.getComponent(vertex, strongest)) strongest = i
+      }
+      const bone = body.skeleton.bones[skinIndex.getComponent(vertex, strongest)]
+      if (/^(pelvis|spine|thigh|breast)/.test(bone?.name ?? '')) trunk.push(vertex)
     }
-    const bone = body.skeleton.bones[skinIndex.getComponent(vertex, strongest)]
-    if (/^(pelvis|spine|thigh|breast)/.test(bone?.name ?? '')) trunk.push(vertex)
+    const isTrunk = new Set(trunk)
+    const bodyIndex = body.geometry.index
+    const hipTriangles: [number, number, number][] = []
+    for (let i = 0; bodyIndex && i < bodyIndex.count; i += 3) {
+      const triangle: [number, number, number] = [bodyIndex.getX(i), bodyIndex.getX(i + 1), bodyIndex.getX(i + 2)]
+      const isHip = triangle.every((vertex) => {
+        const y = restPlace.getY(vertex)
+        return isTrunk.has(vertex) && restPlace.getX(vertex) > 0 && y > HIP_LOW - 0.1 && y < HIP_LOW + ROWS * CELL + 0.2
+      })
+      if (isHip) hipTriangles.push(triangle)
+    }
+    return { place: () => body.geometry.attributes.position, trunk, hipTriangles }
+  }
+  const knownLayers = new Map<ThreeModule.SkinnedMesh, Layer>()
+  function layerOf(mesh: ThreeModule.SkinnedMesh) {
+    const layer = knownLayers.get(mesh) ?? readLayer(mesh)
+    knownLayers.set(mesh, layer)
+    return layer
   }
   /** Half the body's width in slices from LOW upwards, and where its side is. */
   const SLICE = 0.03
@@ -237,59 +267,45 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
     for (let slice = Math.ceil(from); slice <= to; slice += 1) width = Math.max(width, widths[slice])
     return width
   }
-  function measure() {
+  function measure(clothes: readonly ThreeModule.SkinnedMesh[] = []) {
+    const layers = [body, ...clothes].map(layerOf)
     widths.fill(0)
-    const place = body.geometry.attributes.position
-    for (const vertex of trunk) {
-      const slice = Math.floor((place.getY(vertex) - LOW) / SLICE)
-      if (slice < 0 || slice >= widths.length) continue
-      const x = Math.abs(place.getX(vertex))
-      if (x <= widths[slice]) continue
-      widths[slice] = x
-      sideDepths[slice] = place.getZ(vertex)
+    for (const { place: placeNow, trunk } of layers) {
+      const place = placeNow()
+      for (const vertex of trunk) {
+        const slice = Math.floor((place.getY(vertex) - LOW) / SLICE)
+        if (slice < 0 || slice >= widths.length) continue
+        const x = Math.abs(place.getX(vertex))
+        if (x <= widths[slice]) continue
+        widths[slice] = x
+        sideDepths[slice] = place.getZ(vertex)
+      }
     }
-    measureHip()
+    measureHip(layers)
   }
 
-  // How far the hip and thigh stand out at each height and depth, from its triangles
-  // (the two sides are alike; the left one is read).
-  const CELL = 0.015
-  const HIP_LOW = restPelvis.y - 0.36
-  const HIP_BACK = restPelvis.z - 0.3
-  const ROWS = 40
-  const COLUMNS = 42
-  const hipOut = new Float32Array(ROWS * COLUMNS)
-  const isTrunk = new Set(trunk)
-  const bodyIndex = body.geometry.index
-  const hipTriangles: [number, number, number][] = []
-  for (let i = 0; bodyIndex && i < bodyIndex.count; i += 3) {
-    const triangle: [number, number, number] = [bodyIndex.getX(i), bodyIndex.getX(i + 1), bodyIndex.getX(i + 2)]
-    const isHip = triangle.every((vertex) => {
-      const y = restPlace.getY(vertex)
-      return isTrunk.has(vertex) && restPlace.getX(vertex) > 0 && y > HIP_LOW - 0.1 && y < HIP_LOW + ROWS * CELL + 0.2
-    })
-    if (isHip) hipTriangles.push(triangle)
-  }
-  function measureHip() {
+  function measureHip(layers: readonly Layer[]) {
     hipOut.fill(0)
-    const place = body.geometry.attributes.position
-    for (const [a, b, c] of hipTriangles) {
-      const size = Math.max(
-        Math.hypot(place.getY(a) - place.getY(b), place.getZ(a) - place.getZ(b)),
-        Math.hypot(place.getY(b) - place.getY(c), place.getZ(b) - place.getZ(c)),
-        Math.hypot(place.getY(c) - place.getY(a), place.getZ(c) - place.getZ(a)),
-      )
-      const steps = Math.min(Math.ceil(size / (CELL * 0.6)), 8)
-      for (let i = 0; i <= steps; i += 1) {
-        for (let j = 0; i + j <= steps; j += 1) {
-          const u = i / steps
-          const v = j / steps
-          const w = 1 - u - v
-          const row = Math.round((place.getY(a) * u + place.getY(b) * v + place.getY(c) * w - HIP_LOW) / CELL)
-          const column = Math.round((place.getZ(a) * u + place.getZ(b) * v + place.getZ(c) * w - HIP_BACK) / CELL)
-          if (row < 0 || row >= ROWS || column < 0 || column >= COLUMNS) continue
-          const cell = row * COLUMNS + column
-          hipOut[cell] = Math.max(hipOut[cell], place.getX(a) * u + place.getX(b) * v + place.getX(c) * w)
+    for (const { place: placeNow, hipTriangles } of layers) {
+      const place = placeNow()
+      for (const [a, b, c] of hipTriangles) {
+        const size = Math.max(
+          Math.hypot(place.getY(a) - place.getY(b), place.getZ(a) - place.getZ(b)),
+          Math.hypot(place.getY(b) - place.getY(c), place.getZ(b) - place.getZ(c)),
+          Math.hypot(place.getY(c) - place.getY(a), place.getZ(c) - place.getZ(a)),
+        )
+        const steps = Math.min(Math.ceil(size / (CELL * 0.6)), 8)
+        for (let i = 0; i <= steps; i += 1) {
+          for (let j = 0; i + j <= steps; j += 1) {
+            const u = i / steps
+            const v = j / steps
+            const w = 1 - u - v
+            const row = Math.round((place.getY(a) * u + place.getY(b) * v + place.getY(c) * w - HIP_LOW) / CELL)
+            const column = Math.round((place.getZ(a) * u + place.getZ(b) * v + place.getZ(c) * w - HIP_BACK) / CELL)
+            if (row < 0 || row >= ROWS || column < 0 || column >= COLUMNS) continue
+            const cell = row * COLUMNS + column
+            hipOut[cell] = Math.max(hipOut[cell], place.getX(a) * u + place.getX(b) * v + place.getX(c) * w)
+          }
         }
       }
     }

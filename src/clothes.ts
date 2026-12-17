@@ -1,0 +1,175 @@
+import type * as ThreeModule from 'three'
+import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import type { LegPress } from './legPress'
+import { createShaper } from './shapedMesh'
+import type { Underwear } from './underwear'
+
+type Three = typeof ThreeModule
+
+/**
+ * Clothes are things, not a part of the body: each is a file of its own, put on and taken off in the
+ * Inventory. Only the underwear (see underwear.ts) always stays on.
+ */
+export const GARMENT_IDS = ['shirt', 'trousers'] as const
+export type GarmentId = (typeof GARMENT_IDS)[number]
+
+/** The clothes there are for each character so far. */
+export const GARMENTS: Record<'woman' | 'man', readonly GarmentId[]> = {
+  woman: [],
+  man: GARMENT_IDS,
+}
+
+const garmentUrl = (id: GarmentId) => `${import.meta.env.BASE_URL}models/clothes/male-${id}.glb`
+
+/** Rest height (metres) above which the shirt hangs over the trousers: there they are not drawn. */
+const UNDER_SHIRT = 0.87
+/** The same for the underwear. */
+const UNDERWEAR_UNDER_SHIRT = 0.82
+
+export type Clothes = {
+  /** Puts on exactly these; each is loaded when first worn or shown. */
+  wear: (ids: readonly GarmentId[]) => Promise<void>
+  /** Follows a new shape of the body. */
+  applyShape: (morphs: Record<string, number>) => void
+  /** The clothes that are on: what the arms must keep clear of. */
+  worn: () => ThreeModule.SkinnedMesh[]
+  /** A still copy of a garment for the wardrobe, in metres, its middle at the origin. */
+  still: (id: GarmentId) => Promise<ThreeModule.Mesh>
+}
+
+type Garment = {
+  mesh: ThreeModule.SkinnedMesh
+  applyShape: ReturnType<typeof createShaper>
+  /** One for each skin vertex that the garment hides. */
+  covers: Uint8Array
+  still: ThreeModule.Mesh
+}
+
+export function createClothes(
+  THREE: Three,
+  loader: GLTFLoader,
+  model: ThreeModule.Object3D,
+  body: ThreeModule.SkinnedMesh,
+  underwear: Underwear,
+  legPress: LegPress | undefined,
+  /** Runs `bake` while the figure lets its arms hang. */
+  withArmsDown: (bake: () => void) => void,
+): Clothes {
+  const covered = new THREE.BufferAttribute(new Float32Array(body.geometry.attributes.position.count), 1)
+  body.geometry.setAttribute('covered', covered)
+  const underShirt = { value: 0 }
+  const garments = new Map<GarmentId, Promise<Garment>>()
+  let on: Garment[] = []
+  let shape: Record<string, number> | undefined
+  let wanted: readonly GarmentId[] = []
+
+  /** The garment as it hangs now, without its skeleton. */
+  function makeStill(mesh: ThreeModule.SkinnedMesh) {
+    const geometry = new THREE.BufferGeometry()
+    for (const name of ['normal', 'uv', 'color']) {
+      const attribute = mesh.geometry.getAttribute(name)
+      if (attribute) geometry.setAttribute(name, attribute.clone())
+    }
+    geometry.setIndex(mesh.geometry.index)
+    const place = mesh.geometry.attributes.position.clone()
+    const point = new THREE.Vector3()
+    withArmsDown(() => {
+      model.updateMatrixWorld(true)
+      mesh.skeleton.update()
+      for (let vertex = 0; vertex < place.count; vertex += 1) {
+        mesh.applyBoneTransform(vertex, point.fromBufferAttribute(place, vertex))
+        place.setXYZ(vertex, point.x, point.y, point.z)
+      }
+    })
+    geometry.setAttribute('position', place)
+    geometry.computeVertexNormals()
+    geometry.center()
+    const material = (mesh.material as ThreeModule.MeshStandardMaterial).clone()
+    return new THREE.Mesh(geometry, material)
+  }
+
+  async function load(id: GarmentId): Promise<Garment> {
+    const { scene: file } = await loader.loadAsync(garmentUrl(id))
+    let found: ThreeModule.SkinnedMesh | undefined
+    file.traverse((object) => {
+      if (object instanceof THREE.SkinnedMesh) found = object
+    })
+    if (!found) throw new Error(`No cloth in ${id}`)
+    const mesh = found
+    // The file has a copy of the skeleton; follow the living one instead.
+    const bones = mesh.skeleton.bones.map((bone) => model.getObjectByName(bone.name) as ThreeModule.Bone)
+    if (bones.some((bone) => !bone)) throw new Error(`${id} does not fit this skeleton`)
+    const { covers: packed, coversCount } = mesh.userData as { covers?: string; coversCount?: number }
+    if (!packed || coversCount !== covered.count) throw new Error(`${id} was made for another body: export it again`)
+    const bits = Uint8Array.from(atob(packed), (letter) => letter.charCodeAt(0))
+    const covers = Uint8Array.from({ length: covered.count }, (_, vertex) => (bits[vertex >> 3] >> (vertex & 7)) & 1)
+
+    mesh.geometry.setAttribute('restPoint', mesh.geometry.attributes.position.clone())
+    const applyShape = createShaper(THREE, [mesh], [], mesh)
+    const inverses = mesh.skeleton.boneInverses
+    mesh.visible = false
+    mesh.frustumCulled = false
+    mesh.castShadow = true
+    body.parent?.add(mesh)
+    mesh.bind(new THREE.Skeleton(bones, inverses), mesh.bindMatrix)
+    const still = makeStill(mesh)
+
+    const material = mesh.material as ThreeModule.MeshStandardMaterial
+    material.side = THREE.DoubleSide
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = `attribute vec3 restPoint;\nvarying vec3 vRestPoint;\n${shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvRestPoint = restPoint;',
+      )}`
+      if (id === 'trousers') {
+        shader.uniforms.underShirt = underShirt
+        shader.fragmentShader = `uniform float underShirt;\nvarying vec3 vRestPoint;\n${shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>\nif (underShirt > 0.5 && vRestPoint.y > ${UNDER_SHIRT.toFixed(3)}) discard;`,
+        )}`
+      }
+      legPress?.patch(shader)
+    }
+    material.customProgramCacheKey = () => `garment-${id}-${Boolean(legPress)}`
+    return { mesh, applyShape, covers, still }
+  }
+
+  function get(id: GarmentId) {
+    const known = garments.get(id)
+    if (known) return known
+    const loading = load(id)
+    garments.set(id, loading)
+    // A failed one is tried again next time.
+    loading.catch(() => garments.delete(id))
+    return loading
+  }
+
+  return {
+    async wear(ids) {
+      wanted = ids
+      const ready = await Promise.all(ids.map(get))
+      // Something else may have been chosen while these were loading.
+      if (wanted !== ids) return
+      for (const { mesh } of on) mesh.visible = false
+      on = ready
+      const marks = covered.array
+      marks.fill(0)
+      for (const { mesh, applyShape, covers } of on) {
+        if (shape) applyShape(shape)
+        mesh.visible = true
+        covers.forEach((hidden, vertex) => {
+          if (hidden) marks[vertex] = 1
+        })
+      }
+      covered.needsUpdate = true
+      underShirt.value = Number(ids.includes('shirt'))
+      underwear.hide(ids.includes('trousers'), ids.includes('shirt') ? UNDERWEAR_UNDER_SHIRT : undefined)
+    },
+    applyShape(morphs) {
+      shape = morphs
+      for (const garment of on) garment.applyShape(morphs)
+    },
+    worn: () => on.map(({ mesh }) => mesh),
+    still: async (id) => (await get(id)).still,
+  }
+}
