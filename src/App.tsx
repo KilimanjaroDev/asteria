@@ -18,7 +18,7 @@ import { HERITAGES, HERITAGE_IDS, randomFace, type FaceSliderValues, type Herita
 import { PlayerPanel } from './PlayerPanel'
 import { ResetButton } from './ResetButton'
 import { StatsPanel } from './StatsPanel'
-import { NO_STAT_POINTS, changeStat, freeStatPoints, type StatPoints } from './stats'
+import { NO_STAT_POINTS, changeStat, freeStatPoints, shareStatPoints, type StatPoints } from './stats'
 import {
   BODY_SLIDERS,
   DEFAULT_BODY_SLIDERS,
@@ -210,6 +210,7 @@ const translations = {
     statsHeadingStart: 'Set your',
     statsHeadingEnd: 'base attributes',
     freePoints: 'Free points:',
+    shareStats: 'Share out evenly',
     resetStats: 'Reset',
     addPoint: 'add a point',
     removePoint: 'take a point back',
@@ -392,6 +393,7 @@ const translations = {
     statsHeadingStart: 'Налаштування',
     statsHeadingEnd: 'базових характеристик',
     freePoints: 'Вільні очки:',
+    shareStats: 'Розподілити порівну',
     resetStats: 'Скинути',
     addPoint: 'додати очко',
     removePoint: 'забрати очко',
@@ -778,6 +780,7 @@ function App() {
                       language={language}
                       labels={text}
                       onChange={(stat, change) => setStatPoints((points) => changeStat(points, stat, change))}
+                      onShare={() => setStatPoints(shareStatPoints)}
                       onReset={() => setStatPoints(NO_STAT_POINTS)}
                     />
                   ) : showGoalScreen ? (

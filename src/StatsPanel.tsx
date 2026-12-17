@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { PULSE_TIME, canAnimate, pulse } from './cardPulse'
 import { ResetButton } from './ResetButton'
+import { ShareButton } from './ShareButton'
 import { StatEmblem } from './StatEmblem'
 import { STATS, STAT_START, freeStatPoints, type StatId, type StatPoints } from './stats'
 
@@ -86,12 +87,13 @@ function StepButton({ label, symbol, disabled, onStep }: StepButtonProps) {
 type StatsPanelProps = {
   points: StatPoints
   language: string
-  labels: Record<StatId | 'freePoints' | 'resetStats' | 'addPoint' | 'removePoint', string>
+  labels: Record<StatId | 'freePoints' | 'shareStats' | 'resetStats' | 'addPoint' | 'removePoint', string>
   onChange: (stat: StatId, change: 1 | -1) => void
+  onShare: () => void
   onReset: () => void
 }
 
-export function StatsPanel({ points, language, labels, onChange, onReset }: StatsPanelProps) {
+export function StatsPanel({ points, language, labels, onChange, onShare, onReset }: StatsPanelProps) {
   const free = freeStatPoints(points)
   const cardsRef = useRef<Partial<Record<StatId, HTMLDivElement | null>>>({})
   const freeRef = useRef<HTMLElement>(null)
@@ -121,7 +123,10 @@ export function StatsPanel({ points, language, labels, onChange, onReset }: Stat
         <p className="stats-summary__free" role="status">
           {labels.freePoints} <strong ref={freeRef} className={free > 0 ? 'is-glowing' : undefined}>{free}</strong>
         </p>
-        <ResetButton label={labels.resetStats} disabled={Object.values(points).every((added) => added === 0)} onClick={onReset} />
+        <div className="stats-summary__buttons">
+          <ShareButton label={labels.shareStats} disabled={free === 0} onClick={onShare} />
+          <ResetButton label={labels.resetStats} disabled={Object.values(points).every((added) => added === 0)} onClick={onReset} />
+        </div>
       </div>
       <div className="stat-cards">
         {STATS.map((stat) => {

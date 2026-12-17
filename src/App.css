@@ -1233,6 +1233,11 @@
   text-shadow: 0 1px 3px rgba(37, 22, 42, 0.9);
 }
 
+.stats-summary__buttons {
+  display: flex;
+  gap: 10px;
+}
+
 .stats-summary__free {
   margin: 0;
   font-size: 14px;

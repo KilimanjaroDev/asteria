@@ -17,7 +17,7 @@ export type StatPoints = Record<StatId, number>
 /** Every attribute starts here. */
 export const STAT_START = 5
 /** Points the player may hand out; all of them can go into one attribute. */
-export const STAT_FREE_POINTS = 33
+export const STAT_FREE_POINTS = 32
 
 export const NO_STAT_POINTS: StatPoints = {
   strength: 0,
@@ -32,6 +32,14 @@ export const NO_STAT_POINTS: StatPoints = {
 
 export function freeStatPoints(points: StatPoints) {
   return STAT_FREE_POINTS - STATS.reduce((sum, stat) => sum + points[stat], 0)
+}
+
+/** Deals out the free points one by one, round and round in the order of the cards. */
+export function shareStatPoints(points: StatPoints): StatPoints {
+  const shared = { ...points }
+  const free = freeStatPoints(points)
+  for (let i = 0; i < free; i++) shared[STATS[i % STATS.length]]++
+  return shared
 }
 
 /** Adds (1) or takes back (-1) one point; returns the same object if it cannot. */
