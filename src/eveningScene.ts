@@ -2,6 +2,7 @@ import type * as ThreeModule from 'three'
 import { createIvy } from './ivy'
 import { createNightStars } from './nightStars'
 import { createTorch } from './torch'
+import { keepOnCardOnly } from './warmUp'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 type Three = typeof ThreeModule
@@ -203,6 +204,7 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene, arch?
       for (const texture of [material.map, material.normalMap]) {
         if (!texture) continue
         texture.anisotropy = 8
+        keepOnCardOnly(texture)
         keep(texture)
       }
     })

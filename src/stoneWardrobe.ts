@@ -5,7 +5,7 @@ import { CELLS_PAINT } from './stoneCells'
 import { createStainedGlass } from './stainedGlass'
 import { GARMENT_IDS, type GarmentId } from './clothes'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import type { Warmable } from './warmUp'
+import { keepOnCardOnly, type Warmable } from './warmUp'
 
 /** The niches for the clothes: middle and size in metres. */
 const NICHES: Record<GarmentId, { x: number; y: number; width: number; height: number }> = {
@@ -127,6 +127,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
     for (const texture of [material.map, material.normalMap]) {
       if (!texture) continue
       texture.anisotropy = 8
+      keepOnCardOnly(texture)
       disposables.push(texture)
     }
   })

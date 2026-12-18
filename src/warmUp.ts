@@ -12,6 +12,18 @@ export type Warmable = {
 /** Pictures that each graphics context has already. */
 const handedOver = new WeakMap<ThreeModule.WebGLRenderer, WeakSet<ThreeModule.Texture>>()
 
+/**
+ * Throws the unpacked picture of a texture away once the graphics card has it; otherwise every picture lies in
+ * the memory twice. It cannot be handed over again, so after a lost graphics context the models are loaded anew
+ * (`CharacterPortrait3D`). Not for pictures that are read or shared later, such as those of the character.
+ */
+export function keepOnCardOnly(texture: ThreeModule.Texture) {
+  texture.onUpdate = () => {
+    const picture: unknown = texture.image
+    if (typeof ImageBitmap !== 'undefined' && picture instanceof ImageBitmap) picture.close()
+  }
+}
+
 const pause = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds))
 
 /**

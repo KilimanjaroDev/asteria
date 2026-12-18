@@ -374,6 +374,8 @@ export function CharacterPortrait3D({
 }: CharacterPortrait3DProps) {
   const hostRef = useRef<HTMLSpanElement>(null)
   const [isReady, setIsReady] = useState(false)
+  /** Grows when the phone took the graphics away and gave it back: everything is then loaded anew. */
+  const [restarts, setRestarts] = useState(0)
   const appearanceRef = useRef(appearance)
   const hairUrlRef = useRef(hairUrl)
   /** Puts on the wanted hair; set once the model is loaded. */
@@ -442,6 +444,13 @@ export function CharacterPortrait3D({
       const canvas = renderer.domElement
       canvas.className = 'character-portrait-3d__canvas'
       canvas.setAttribute('aria-hidden', 'true')
+      // A phone may take the graphics memory back, and with it the pictures that only the card has (`keepOnCardOnly`).
+      canvas.addEventListener('webglcontextrestored', () => {
+        if (disposed) return
+        renderer.setAnimationLoop(null)
+        setIsReady(false)
+        setRestarts((count) => count + 1)
+      })
 
       const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       const isFullBody = framing === 'fullBody'
@@ -1145,10 +1154,6 @@ export function CharacterPortrait3D({
       }
 
       container.appendChild(canvas)
-      // A phone may take the graphics memory back, and the kept picture with it.
-      canvas.addEventListener('webglcontextrestored', () => {
-        backdropKept = false
-      })
       const resizeObserver = new ResizeObserver(resize)
       resizeObserver.observe(container)
       resize()
@@ -1262,7 +1267,7 @@ export function CharacterPortrait3D({
       cleanup()
       setIsReady(false)
     }
-  }, [modelUrl, partnerSide, framing, stoneRef, nichesRef])
+  }, [modelUrl, partnerSide, framing, stoneRef, nichesRef, restarts])
 
   return (
     <span

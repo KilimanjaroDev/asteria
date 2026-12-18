@@ -1,7 +1,7 @@
 import type * as ThreeModule from 'three'
 import { ARCH_BRIGHTNESS } from './eveningScene'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import type { Warmable } from './warmUp'
+import { keepOnCardOnly, type Warmable } from './warmUp'
 
 type Three = typeof ThreeModule
 
@@ -140,9 +140,10 @@ export async function loadStoneCells(THREE: Three, loader: GLTFLoader): Promise<
       const material = object.material as ThreeModule.MeshStandardMaterial
       material.color.multiply(new THREE.Color(...paint)).multiplyScalar(ARCH_BRIGHTNESS)
       disposables.push(object.geometry, material)
-      for (const texture of [material.map, material.normalMap]) {
+      for (const texture of new Set([material.map, material.normalMap, material.roughnessMap, material.metalnessMap])) {
         if (!texture) continue
-        texture.anisotropy = 8
+        if (texture !== material.roughnessMap) texture.anisotropy = 8
+        keepOnCardOnly(texture)
         disposables.push(texture)
       }
     })
