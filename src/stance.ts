@@ -219,7 +219,8 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
   const hipOut = new Float32Array(ROWS * COLUMNS)
 
   // The trunk and the thighs, bare and in clothes: what the arms must keep clear of.
-  type Layer = { place: () => ThreeModule.BufferAttribute | ThreeModule.InterleavedBufferAttribute; trunk: number[]; hipTriangles: [number, number, number][] }
+  // They are read in every frame while the body wobbles, so as plain lists of numbers.
+  type Layer = { place: () => ArrayLike<number>; trunk: Uint32Array; hipCorners: Uint32Array }
   function readLayer(body: ThreeModule.SkinnedMesh): Layer {
     const { skinIndex, skinWeight } = body.geometry.attributes
     const restPlace = body.geometry.attributes.position
@@ -234,16 +235,16 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
     }
     const isTrunk = new Set(trunk)
     const bodyIndex = body.geometry.index
-    const hipTriangles: [number, number, number][] = []
+    const hipCorners: number[] = []
     for (let i = 0; bodyIndex && i < bodyIndex.count; i += 3) {
       const triangle: [number, number, number] = [bodyIndex.getX(i), bodyIndex.getX(i + 1), bodyIndex.getX(i + 2)]
       const isHip = triangle.every((vertex) => {
         const y = restPlace.getY(vertex)
         return isTrunk.has(vertex) && restPlace.getX(vertex) > 0 && y > HIP_LOW - 0.1 && y < HIP_LOW + ROWS * CELL + 0.2
       })
-      if (isHip) hipTriangles.push(triangle)
+      if (isHip) hipCorners.push(...triangle)
     }
-    return { place: () => body.geometry.attributes.position, trunk, hipTriangles }
+    return { place: () => body.geometry.attributes.position.array, trunk: Uint32Array.from(trunk), hipCorners: Uint32Array.from(hipCorners) }
   }
   const knownLayers = new Map<ThreeModule.SkinnedMesh, Layer>()
   function layerOf(mesh: ThreeModule.SkinnedMesh) {
@@ -273,12 +274,12 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
     for (const { place: placeNow, trunk } of layers) {
       const place = placeNow()
       for (const vertex of trunk) {
-        const slice = Math.floor((place.getY(vertex) - LOW) / SLICE)
+        const slice = Math.floor((place[vertex * 3 + 1] - LOW) / SLICE)
         if (slice < 0 || slice >= widths.length) continue
-        const x = Math.abs(place.getX(vertex))
+        const x = Math.abs(place[vertex * 3])
         if (x <= widths[slice]) continue
         widths[slice] = x
-        sideDepths[slice] = place.getZ(vertex)
+        sideDepths[slice] = place[vertex * 3 + 2]
       }
     }
     measureHip(layers)
@@ -286,25 +287,34 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
 
   function measureHip(layers: readonly Layer[]) {
     hipOut.fill(0)
-    for (const { place: placeNow, hipTriangles } of layers) {
+    for (const { place: placeNow, hipCorners } of layers) {
       const place = placeNow()
-      for (const [a, b, c] of hipTriangles) {
-        const size = Math.max(
-          Math.hypot(place.getY(a) - place.getY(b), place.getZ(a) - place.getZ(b)),
-          Math.hypot(place.getY(b) - place.getY(c), place.getZ(b) - place.getZ(c)),
-          Math.hypot(place.getY(c) - place.getY(a), place.getZ(c) - place.getZ(a)),
-        )
+      for (let corner = 0; corner < hipCorners.length; corner += 3) {
+        const a = hipCorners[corner] * 3
+        const b = hipCorners[corner + 1] * 3
+        const c = hipCorners[corner + 2] * 3
+        const ax = place[a]
+        const ay = place[a + 1]
+        const az = place[a + 2]
+        const bx = place[b]
+        const by = place[b + 1]
+        const bz = place[b + 2]
+        const cx = place[c]
+        const cy = place[c + 1]
+        const cz = place[c + 2]
+        const size = Math.sqrt(Math.max((ay - by) ** 2 + (az - bz) ** 2, (by - cy) ** 2 + (bz - cz) ** 2, (cy - ay) ** 2 + (cz - az) ** 2))
         const steps = Math.min(Math.ceil(size / (CELL * 0.6)), 8)
         for (let i = 0; i <= steps; i += 1) {
           for (let j = 0; i + j <= steps; j += 1) {
             const u = i / steps
             const v = j / steps
             const w = 1 - u - v
-            const row = Math.round((place.getY(a) * u + place.getY(b) * v + place.getY(c) * w - HIP_LOW) / CELL)
-            const column = Math.round((place.getZ(a) * u + place.getZ(b) * v + place.getZ(c) * w - HIP_BACK) / CELL)
+            const row = Math.round((ay * u + by * v + cy * w - HIP_LOW) / CELL)
+            const column = Math.round((az * u + bz * v + cz * w - HIP_BACK) / CELL)
             if (row < 0 || row >= ROWS || column < 0 || column >= COLUMNS) continue
             const cell = row * COLUMNS + column
-            hipOut[cell] = Math.max(hipOut[cell], place.getX(a) * u + place.getX(b) * v + place.getX(c) * w)
+            const x = ax * u + bx * v + cx * w
+            if (x > hipOut[cell]) hipOut[cell] = x
           }
         }
       }

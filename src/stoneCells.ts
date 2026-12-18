@@ -1,6 +1,7 @@
 import type * as ThreeModule from 'three'
 import { ARCH_BRIGHTNESS } from './eveningScene'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import type { Warmable } from './warmUp'
 
 type Three = typeof ThreeModule
 
@@ -10,7 +11,7 @@ type Three = typeof ThreeModule
  * always fills the width of the view, whatever the shape of the screen. The
  * names are not in the model: the page writes them on the blank plates.
  */
-export type StoneCells = {
+export type StoneCells = Warmable & {
   /** True when the cells stand in their place, so that the page can label them. */
   readonly inPlace: boolean
   /** Moves the cells up into the view (`shown`) or down out of it. */
@@ -231,6 +232,15 @@ export async function loadStoneCells(THREE: Three, loader: GLTFLoader): Promise<
   const progress = () => THREE.MathUtils.clamp((risen - RISE_DELAY) / RISE_SECONDS, 0, 1)
 
   return {
+    scenes: [[scene, camera]],
+    rehearsal: (renderer) => [
+      () => {
+        const size = renderer.getSize(new THREE.Vector2())
+        renderer.setViewport(0, 0, 1, 1)
+        renderer.render(scene, camera)
+        renderer.setViewport(0, 0, size.x, size.y)
+      },
+    ],
     get inPlace() {
       return progress() === 1
     },

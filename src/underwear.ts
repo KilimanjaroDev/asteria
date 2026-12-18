@@ -13,8 +13,12 @@ type Three = typeof ThreeModule
  * can never show through.
  */
 export type Underwear = {
-  /** Lays the cloth over the body's present shape. */
-  fit: () => void
+  /**
+   * Lays the cloth over the body's present shape. While the body is `moving`, the cloth is pulled tight
+   * only now and then and keeps its distance from the skin in between; call `settle` once it rests.
+   */
+  fit: (moving: boolean) => void
+  settle: () => void
   /** Takes the underwear out of sight: all of it under trousers, or what lies above a rest height (metres). */
   hide: (whole: boolean, above?: number) => void
 }
@@ -26,6 +30,8 @@ const LINEN_GLOW = '#6f6862'
 const THICKNESS = 0.0035
 /** Rounds of smoothing that pull the cloth tight over dips. */
 const TIGHTEN_ROUNDS = 14
+/** Frames of a moving body for each time the cloth is pulled tight. */
+const TIGHTEN_EVERY = 4
 /**
  * Metres around the tip of each breast: up to the first the cloth ignores the
  * skin's own bumps, from the second on it follows them, and the skin between
@@ -189,14 +195,22 @@ export function createUnderwear(
     neighbourSets[b].add(a).add(c)
     neighbourSets[c].add(a).add(b)
   }
-  const neighbours = neighbourSets.map((set) => [...set])
+  // As plain lists of numbers, because the cloth is fitted in every frame while the body wobbles:
+  // the neighbours of a point stand in `neighbours` from its place in `firstNeighbour` to that of the next point.
+  const neighbours = Uint32Array.from(neighbourSets.flatMap((set) => [...set]))
+  const firstNeighbour = new Uint32Array(count + 1)
+  neighbourSets.forEach((set, point) => {
+    firstNeighbour[point + 1] = firstNeighbour[point] + set.size
+  })
 
   const geometry = new THREE.BufferGeometry()
   const positions = new Float32Array(count * 3)
   const position = new THREE.BufferAttribute(positions, 3)
   position.setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('position', position)
-  geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage))
+  const clothNormals = new Float32Array(count * 3)
+  const clothNormal = new THREE.BufferAttribute(clothNormals, 3).setUsage(THREE.DynamicDrawUsage)
+  geometry.setAttribute('normal', clothNormal)
   geometry.setIndex(corners)
   const restPoints = new Float32Array(count * 3)
   const joints = new Uint16Array(count * 4)
@@ -325,59 +339,119 @@ export function createUnderwear(
     }
   }
 
+  const triangles = Uint32Array.from(corners)
   const base = new Float32Array(count * 3)
   const normals = new Float32Array(count * 3)
   const next = new Float32Array(count * 3)
 
-  function fit() {
-    const shape = skin.attributes.position
-    const normal = skin.attributes.normal
+  /** The same as computeVertexNormals of three.js, many times faster. */
+  function updateNormals() {
+    clothNormals.fill(0)
+    for (let corner = 0; corner < triangles.length; corner += 3) {
+      const a = triangles[corner] * 3
+      const b = triangles[corner + 1] * 3
+      const c = triangles[corner + 2] * 3
+      const cbx = positions[c] - positions[b]
+      const cby = positions[c + 1] - positions[b + 1]
+      const cbz = positions[c + 2] - positions[b + 2]
+      const abx = positions[a] - positions[b]
+      const aby = positions[a + 1] - positions[b + 1]
+      const abz = positions[a + 2] - positions[b + 2]
+      const x = cby * abz - cbz * aby
+      const y = cbz * abx - cbx * abz
+      const z = cbx * aby - cby * abx
+      for (let i = corner; i < corner + 3; i += 1) {
+        const to = triangles[i] * 3
+        clothNormals[to] += x
+        clothNormals[to + 1] += y
+        clothNormals[to + 2] += z
+      }
+    }
+    for (let i = 0; i < clothNormals.length; i += 3) {
+      const length = Math.sqrt(clothNormals[i] ** 2 + clothNormals[i + 1] ** 2 + clothNormals[i + 2] ** 2) || 1
+      clothNormals[i] /= length
+      clothNormals[i + 1] /= length
+      clothNormals[i + 2] /= length
+    }
+    clothNormal.needsUpdate = true
+  }
+
+  /** How far each point stands off the skin since it was last pulled tight. */
+  const lifts = new Float32Array(count)
+
+  function fit(isTight = true) {
+    const shape = skin.attributes.position.array
+    const normal = skin.attributes.normal.array
     for (let point = 0; point < count; point += 1) {
-      const vertex = sources[point]
+      const from = sources[point] * 3
       const i = point * 3
-      normals[i] = normal.getX(vertex)
-      normals[i + 1] = normal.getY(vertex)
-      normals[i + 2] = normal.getZ(vertex)
-      base[i] = shape.getX(vertex)
-      base[i + 1] = shape.getY(vertex)
-      base[i + 2] = shape.getZ(vertex)
+      for (let axis = 0; axis < 3; axis += 1) {
+        normals[i + axis] = normal[from + axis]
+        base[i + axis] = shape[from + axis]
+      }
     }
     smooth(base)
     smooth(normals)
     for (let i = 0; i < base.length; i += 1) base[i] += normals[i] * THICKNESS
     positions.set(base)
-    for (let round = 0; round < TIGHTEN_ROUNDS; round += 1) {
+    for (let round = 0; round < (isTight ? TIGHTEN_ROUNDS : 0); round += 1) {
       for (let point = 0; point < count; point += 1) {
         const i = point * 3
-        const around = neighbours[point]
+        const start = firstNeighbour[point]
+        const end = firstNeighbour[point + 1]
+        const around = end - start
         let x = 0
         let y = 0
         let z = 0
-        for (const other of around) {
-          x += positions[other * 3]
-          y += positions[other * 3 + 1]
-          z += positions[other * 3 + 2]
+        for (let at = start; at < end; at += 1) {
+          const other = neighbours[at] * 3
+          x += positions[other]
+          y += positions[other + 1]
+          z += positions[other + 2]
         }
         // Moves only outwards: the cloth may leave the skin, never enter it.
         const lift =
-          (x / around.length - base[i]) * normals[i] +
-          (y / around.length - base[i + 1]) * normals[i + 1] +
-          (z / around.length - base[i + 2]) * normals[i + 2]
+          (x / around - base[i]) * normals[i] +
+          (y / around - base[i + 1]) * normals[i + 1] +
+          (z / around - base[i + 2]) * normals[i + 2]
         const out = Math.max(lift, 0)
+        lifts[point] = out
         next[i] = base[i] + normals[i] * out
         next[i + 1] = base[i + 1] + normals[i + 1] * out
         next[i + 2] = base[i + 2] + normals[i + 2] * out
       }
       positions.set(next)
     }
+    for (let point = 0; !isTight && point < count; point += 1) {
+      const i = point * 3
+      positions[i] += normals[i] * lifts[point]
+      positions[i + 1] += normals[i + 1] * lifts[point]
+      positions[i + 2] += normals[i + 2] * lifts[point]
+    }
     position.needsUpdate = true
-    geometry.computeVertexNormals()
+    updateNormals()
   }
   fit()
   function hide(whole: boolean, above = 10) {
+    const isBack = !whole && !cloth.visible
     cloth.visible = !whole
+    // It did not follow the body while it was hidden.
+    if (isBack) fit()
     skinShown.value = Number(whole)
     hiddenAbove.value = above
   }
-  return { fit, hide }
+  /** Frames since the cloth was last pulled tight. */
+  let loose = 0
+  return {
+    fit(moving) {
+      if (!cloth.visible) return
+      loose = moving ? (loose + 1) % TIGHTEN_EVERY : 0
+      fit(loose === 0)
+    },
+    settle() {
+      if (loose > 0 && cloth.visible) fit()
+      loose = 0
+    },
+    hide,
+  }
 }

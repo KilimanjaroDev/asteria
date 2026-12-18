@@ -10,6 +10,7 @@ import { createStance } from './stance'
 import { createUnderwear } from './underwear'
 import { createClothes, type GarmentId } from './clothes'
 import { createWobble } from './wobble'
+import { warmUp, type Warmable } from './warmUp'
 
 type ScreenSide = 'left' | 'right'
 
@@ -149,6 +150,8 @@ const STEP_BACK_HEAD_AT = 0.25
 const DRAG_TURN = 0.012
 /** Radians the upper arms lift away from the heaviest body. */
 const ARM_SPREAD = 0.26
+/** Milliseconds between two pictures handed to the graphics card while the figure moves. */
+const TEXTURE_GAP = 50
 /** Seconds the main screen goes on behind the wardrobe after a garment is put on or taken off. */
 const DRESSING_SECONDS = 1
 /** Arms straight down (in the units of the spread), as clothes hang in the wardrobe. */
@@ -434,10 +437,13 @@ export function CharacterPortrait3D({
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
       renderer.outputColorSpace = THREE.SRGBColorSpace
       renderer.toneMapping = THREE.NeutralToneMapping
+      // Asking for errors makes the page wait for every program, so only while developing.
+      renderer.debug.checkShaderErrors = import.meta.env.DEV
       const canvas = renderer.domElement
       canvas.className = 'character-portrait-3d__canvas'
       canvas.setAttribute('aria-hidden', 'true')
 
+      const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       const isFullBody = framing === 'fullBody'
       const scene = new THREE.Scene()
       const camera = new THREE.PerspectiveCamera(isFullBody ? FULL_BODY_FOV : CAMERA_FOV, 3 / 4, 0.1, 100)
@@ -460,11 +466,26 @@ export function CharacterPortrait3D({
       }
 
       const evening = isFullBody ? createEveningScene(THREE, scene, arch) : undefined
+      /** First drawings of what has been loaded, one for each coming frame. */
+      const rehearsals: (() => void)[] = []
+      async function prepare({ scenes, rehearsal }: Warmable) {
+        // Who opens the Inventory at once should not wait for the sake of a smooth picture behind it.
+        const gap = () => (wardrobeOpenRef.current ? 0 : TEXTURE_GAP)
+        for (const [scene, camera] of scenes) {
+          if (disposed) return
+          await warmUp(THREE, renderer, scene, camera, gap, () => disposed)
+        }
+        if (disposed || prefersReducedMotion) return
+        rehearsals.push(...rehearsal(renderer))
+        while (rehearsals.length > 0 && !disposed && renderer.domElement.isConnected && !document.hidden) await new Promise((resolve) => setTimeout(resolve, 30))
+      }
+
       // The cells are needed a few screens later, so the figure does not wait for them.
       let cells: StoneCells | undefined
       if (isFullBody) {
         loadStoneCells(THREE, loader)
-          .then((loaded) => {
+          .then(async (loaded) => {
+            await prepare(loaded)
             if (disposed) return loaded.dispose()
             cells = loaded
             redrawRef.current?.()
@@ -474,7 +495,7 @@ export function CharacterPortrait3D({
       // The wardrobe is loaded once the player is on the main screen.
       let wardrobe: StoneWardrobe | undefined
       let wardrobeAsked = false
-      // While the wardrobe stands, the dark main screen behind it is a picture of its last frame, and waits.
+      // While the wardrobe is in the view, the main screen behind it is a picture of its last frame, and waits.
       let backdropKept = false
       /** Seconds until that picture may be taken. */
       let backdropWait = 0
@@ -482,17 +503,21 @@ export function CharacterPortrait3D({
         if (wardrobeAsked || !restingRef.current) return
         wardrobeAsked = true
         loadStoneWardrobe(THREE, loader)
-          .then((loaded) => {
+          .then(async (loaded) => {
+            await prepare(loaded)
             if (disposed) return loaded.dispose()
             wardrobe = loaded
             for (const id of garmentsRef.current) {
               clothes
                 ?.still(id)
-                .then((still) => {
+                .then(async (still) => {
                   if (disposed) return
                   loaded.hang(id, still)
                   loaded.mark(wornRef.current)
                   redrawRef.current?.()
+                  await prepare({ ...loaded, rehearsal: () => [] })
+                  // The garment itself, for when it is put on.
+                  if (!disposed) await warmUp(THREE, renderer, scene, camera, () => TEXTURE_GAP, () => disposed)
                 })
                 .catch((error: unknown) => console.warn('A garment could not be loaded.', error))
             }
@@ -628,6 +653,9 @@ export function CharacterPortrait3D({
       const isWoman = body.morphTargetDictionary?.body_breastBig !== undefined
       const applyShape = createShaper(THREE, morphMeshes, gltf.animations, body)
       let shape: BodyAppearance['morphs'] | undefined
+      /** The arms have not seen the present shape yet, and whether they were shown one in the last frame. */
+      let isMeasureDue = false
+      let wasMeasured = false
       const wobble = createWobble()
       let shownMorphs: BodyAppearance['morphs'] | undefined
       if (!body.morphTargetDictionary || !body.morphTargetInfluences) throw new Error('Body mesh has no shape keys')
@@ -798,6 +826,7 @@ export function CharacterPortrait3D({
         let hair: Hair
         try {
           hair = await loading
+          if (!disposed) await warmUp(THREE, renderer, scene, camera, () => 0, () => disposed)
         } catch (error) {
           // Keep the hair that is on; the next choice tries again.
           console.warn('Hairstyle unavailable.', error)
@@ -831,8 +860,6 @@ export function CharacterPortrait3D({
         ? gltf.animations.find((clip) => clip.name === GREET_CLIP_BY_PARTNER_SIDE[partnerSide])
         : undefined
       const greetAction = greetClip ? onceAdditiveAction(greetClip) : undefined
-
-      const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
       let time = 0
       let lastFrame = performance.now()
@@ -875,9 +902,9 @@ export function CharacterPortrait3D({
         return isFullBody ? !closeUpRef.current : turnableRef.current || faceEditingRef.current
       }
 
-      /** Nothing but the figure's idle life moves on the main screen, and the wardrobe stands before it. */
+      /** Nothing but the figure's idle life moves on the main screen, and the wardrobe comes before it. */
       function canKeepBackdrop() {
-        if (prefersReducedMotion || !wardrobe?.inPlace || !wardrobeOpenRef.current || backdropWait > 0) return false
+        if (prefersReducedMotion || !wardrobe?.isInView || !wardrobeOpenRef.current || backdropWait > 0) return false
         return closeUpProgress % 1 === 0 && stepBackProgress % 1 === 0 && (!cells || cells.inPlace)
       }
 
@@ -952,9 +979,19 @@ export function CharacterPortrait3D({
           shape = wanted
           applyShape(shape)
           wornHair.applyShape?.(shape)
-          underwear?.fit()
+          underwear?.fit(!prefersReducedMotion)
           clothes?.applyShape(shape)
+          isMeasureDue = true
+        } else {
+          underwear?.settle()
+        }
+        // While the body wobbles, every other frame is enough for the arms.
+        if (isMeasureDue && (prefersReducedMotion || !wasMeasured)) {
           stance?.measure(clothes?.worn())
+          isMeasureDue = false
+          wasMeasured = true
+        } else {
+          wasMeasured = false
         }
 
         // The portrait camera is fixed to the head, so only the full view scales.
@@ -1015,6 +1052,7 @@ export function CharacterPortrait3D({
 
         // The stance places the arms itself.
         spreadArms(stance ? 0 : (looks?.armSpread ?? 0))
+        rehearsals.shift()?.()
         renderer.render(scene, camera)
         // With reduced motion the cells and the wardrobe are there at once.
         if (prefersReducedMotion) {
@@ -1058,16 +1096,29 @@ export function CharacterPortrait3D({
         redrawRef.current?.()
       }
 
-      function renderFrame() {
-        const now = performance.now()
-        const deltaSeconds = Math.min((now - lastFrame) / 1000, 0.1)
+      /** The usual time between two frames, in seconds. */
+      let frameSeconds = 1 / 60
+      /**
+       * `now` is when the browser began the frame, not when it got to this function. Frames are shown at even
+       * times even if they are worked out a little early or late, so steps of nearly the usual length are
+       * taken as even: otherwise the camera would jerk at a full 60 frames a second.
+       */
+      function renderFrame(now: number) {
+        const passed = THREE.MathUtils.clamp((now - lastFrame) / 1000, 0, 0.1)
         lastFrame = now
-        if (backdropKept && wardrobe && wardrobeOpenRef.current) {
-          wardrobe.update(deltaSeconds, true, storageOpenRef.current)
-          wardrobe.draw(renderer, container.clientWidth, container.clientHeight, 'kept')
-          placeNiches()
-          return
+        const isUsual = Math.abs(passed - frameSeconds) < frameSeconds * 0.45
+        frameSeconds = THREE.MathUtils.clamp(frameSeconds + (passed - frameSeconds) * (isUsual ? 0.05 : 0.2), 1 / 130, 1 / 20)
+        const deltaSeconds = isUsual ? frameSeconds : passed
+        // The main screen wakes as soon as the wardrobe is gone, or the figure is touched.
+        if (backdropKept && wardrobe?.isInView && restingRef.current && dragPointer === undefined) {
+          wardrobe.update(deltaSeconds, wardrobeOpenRef.current, storageOpenRef.current)
+          if (wardrobe.isInView) {
+            wardrobe.draw(renderer, container.clientWidth, container.clientHeight, 'kept')
+            placeNiches()
+            return
+          }
         }
+        backdropKept = false
         update(deltaSeconds)
         draw()
       }
@@ -1087,6 +1138,7 @@ export function CharacterPortrait3D({
       wearClothesRef.current = () => void wearClothes()
       // The chosen hair is on before the figure is first shown.
       await Promise.all([wearHair(), wearClothes()])
+      await warmUp(THREE, renderer, scene, camera, () => 0, () => disposed)
       if (disposed) {
         renderer.dispose()
         return

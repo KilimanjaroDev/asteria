@@ -6,6 +6,9 @@ type ThreeModule = typeof import('three')
 const LOOK_KEY = /^(body|face)_/
 const WEIGHT_TRACK = '.morphTargetInfluences'
 
+/** With more keys than this on the move the whole shape is worked out anew. */
+const MOVING_KEYS = 8
+
 /** The vertices one shape key moves, and by how much. */
 type Offsets = { vertices: Uint32Array; moves: Float32Array }
 
@@ -92,22 +95,51 @@ export function createShaper(
     live.setUsage(THREE.DynamicDrawUsage)
     geometry.setAttribute('position', live)
     const updateNormals = mesh === skinMesh ? createNormals(THREE, geometry, rest) : undefined
-    return { keys, rest, live, updateNormals }
+    // A wobble moves only a few keys: the shape that the others make is kept, and only those few are added.
+    return { keys, settled: rest.slice(), settledKeys: new Map<string, number>(), last: new Map<string, number>(), rest, live, updateNormals }
   })
 
+  function add(positions: Float32Array, { vertices, moves }: Offsets, strength: number) {
+    for (let i = 0, from = 0; i < vertices.length; i += 1, from += 3) {
+      const to = vertices[i] * 3
+      positions[to] += moves[from] * strength
+      positions[to + 1] += moves[from + 1] * strength
+      positions[to + 2] += moves[from + 2] * strength
+    }
+  }
+
   return function applyShape(strengths: Record<string, number>) {
-    for (const { keys, rest, live, updateNormals } of shaped) {
+    for (const { keys, settled, settledKeys, last, rest, live, updateNormals } of shaped) {
       if (keys.size === 0) continue
-      const positions = live.array
-      positions.set(rest)
-      for (const [name, strength] of Object.entries(strengths)) {
-        const key = strength === 0 ? undefined : keys.get(name)
-        if (!key) continue
-        key.vertices.forEach((vertex, i) => {
-          positions[vertex * 3] += key.moves[i * 3] * strength
-          positions[vertex * 3 + 1] += key.moves[i * 3 + 1] * strength
-          positions[vertex * 3 + 2] += key.moves[i * 3 + 2] * strength
-        })
+      const positions = live.array as Float32Array
+      const moving: string[] = []
+      let isSettled = true
+      for (const name of keys.keys()) {
+        const strength = strengths[name] ?? 0
+        const kept = settledKeys.get(name)
+        if (strength === last.get(name) && (kept !== undefined || strength === 0)) {
+          if (kept !== undefined && kept !== strength) isSettled = false
+        } else {
+          moving.push(name)
+          if (kept !== undefined) isSettled = false
+        }
+        last.set(name, strength)
+      }
+      if (!isSettled || moving.length > MOVING_KEYS) {
+        settled.set(rest)
+        settledKeys.clear()
+        for (const [name, key] of keys) {
+          if (moving.length <= MOVING_KEYS && moving.includes(name)) continue
+          const strength = strengths[name] ?? 0
+          settledKeys.set(name, strength)
+          if (strength !== 0) add(settled, key, strength)
+        }
+      }
+      positions.set(settled)
+      for (const name of moving) {
+        const key = keys.get(name)
+        const strength = strengths[name] ?? 0
+        if (key && strength !== 0 && !settledKeys.has(name)) add(positions, key, strength)
       }
       live.needsUpdate = true
       updateNormals?.(positions)
@@ -135,8 +167,8 @@ function createNormals(THREE: ThreeModule, geometry: Three.BufferGeometry, rest:
     points[vertex] = point
   }
 
-  function surfaceNormals(positions: ArrayLike<number>) {
-    const sums = new Float32Array(count * 3)
+  function surfaceNormals(positions: ArrayLike<number>, sums: Float32Array) {
+    sums.fill(0)
     for (let i = 0; i < corners.length; i += 3) {
       const a = corners[i] * 3
       const b = corners[i + 1] * 3
@@ -147,15 +179,18 @@ function createNormals(THREE: ThreeModule, geometry: Three.BufferGeometry, rest:
       const acx = positions[c] - positions[a]
       const acy = positions[c + 1] - positions[a + 1]
       const acz = positions[c + 2] - positions[a + 2]
+      const x = aby * acz - abz * acy
+      const y = abz * acx - abx * acz
+      const z = abx * acy - aby * acx
       for (let corner = i; corner < i + 3; corner++) {
         const point = points[corners[corner]] * 3
-        sums[point] += aby * acz - abz * acy
-        sums[point + 1] += abz * acx - abx * acz
-        sums[point + 2] += abx * acy - aby * acx
+        sums[point] += x
+        sums[point + 1] += y
+        sums[point + 2] += z
       }
     }
     for (let i = 0; i < sums.length; i += 3) {
-      const length = Math.hypot(sums[i], sums[i + 1], sums[i + 2]) || 1
+      const length = Math.sqrt(sums[i] ** 2 + sums[i + 1] ** 2 + sums[i + 2] ** 2) || 1
       sums[i] /= length
       sums[i + 1] /= length
       sums[i + 2] /= length
@@ -163,26 +198,31 @@ function createNormals(THREE: ThreeModule, geometry: Three.BufferGeometry, rest:
     return sums
   }
 
-  const restSurface = surfaceNormals(rest)
+  const restSurface = surfaceNormals(rest, new Float32Array(count * 3))
+  const surface = new Float32Array(count * 3)
   const restNormals = new Float32Array(count * 3)
   for (let vertex = 0; vertex < count; vertex++) {
     restNormals[vertex * 3] = own.getX(vertex)
     restNormals[vertex * 3 + 1] = own.getY(vertex)
     restNormals[vertex * 3 + 2] = own.getZ(vertex)
   }
-  const live = new THREE.BufferAttribute(restNormals.slice(), 3)
+  const normals = restNormals.slice()
+  const live = new THREE.BufferAttribute(normals, 3)
   live.setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('normal', live)
 
   return (positions: ArrayLike<number>) => {
-    const surface = surfaceNormals(positions)
+    surfaceNormals(positions, surface)
     for (let vertex = 0; vertex < count; vertex++) {
+      const to = vertex * 3
       const point = points[vertex] * 3
-      const x = restNormals[vertex * 3] + surface[point] - restSurface[point]
-      const y = restNormals[vertex * 3 + 1] + surface[point + 1] - restSurface[point + 1]
-      const z = restNormals[vertex * 3 + 2] + surface[point + 2] - restSurface[point + 2]
-      const length = Math.hypot(x, y, z) || 1
-      live.setXYZ(vertex, x / length, y / length, z / length)
+      const x = restNormals[to] + surface[point] - restSurface[point]
+      const y = restNormals[to + 1] + surface[point + 1] - restSurface[point + 1]
+      const z = restNormals[to + 2] + surface[point + 2] - restSurface[point + 2]
+      const length = Math.sqrt(x * x + y * y + z * z) || 1
+      normals[to] = x / length
+      normals[to + 1] = y / length
+      normals[to + 2] = z / length
     }
     live.needsUpdate = true
   }

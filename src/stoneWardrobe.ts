@@ -5,6 +5,7 @@ import { CELLS_PAINT } from './stoneCells'
 import { createStainedGlass } from './stainedGlass'
 import { GARMENT_IDS, type GarmentId } from './clothes'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import type { Warmable } from './warmUp'
 
 /** The niches for the clothes: middle and size in metres. */
 const NICHES: Record<GarmentId, { x: number; y: number; width: number; height: number }> = {
@@ -60,9 +61,9 @@ function boxOf(place: WardrobePlace): Box {
  * A second window, for the things that are not worn, stands to the right of it: the same lower part, with
  * even cells, under one great Gothic arch with a rose window.
  */
-export type StoneWardrobe = {
-  /** It stands in its place, with the main screen in the dark behind it. */
-  readonly inPlace: boolean
+export type StoneWardrobe = Warmable & {
+  /** Some of it is in the view. */
+  readonly isInView: boolean
   /** Moves the wardrobe up into the view (`shown`) or back down out of it, and the view to the second window (`storage`) or back. */
   update: (deltaSeconds: number, shown: boolean, storage: boolean) => void
   /** Draws the wardrobe over the finished frame, or over the kept picture of it (see Backdrop). */
@@ -78,7 +79,7 @@ export type StoneWardrobe = {
 
 /**
  * What is behind the wardrobe: the frame just drawn (`live`), the same frame but kept as a picture too
- * (`keep`), or that picture (`kept`), so that the main screen need not be drawn again while it is in the dark.
+ * (`keep`), or that picture (`kept`), so that the main screen need not be drawn again while the wardrobe moves or stands before it.
  */
 export type Backdrop = 'live' | 'keep' | 'kept'
 
@@ -157,10 +158,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
   keyLight.shadow.intensity = 0.4
   keyLight.shadow.bias = -0.0005
   keyLight.shadow.normalBias = 0.006
-  // Only leaves stir here, too little to miss it in their shadows, so the shadow
-  // is worked out only when the other window is drawn.
   keyLight.shadow.autoUpdate = false
-  keyLight.shadow.needsUpdate = true
   Object.assign(keyLight.shadow.camera, { left: -1, right: 1, top: 1.5, bottom: -1.5, near: 0.5, far: 7 })
   disposables.push(keyLight)
   const rimLight = new THREE.DirectionalLight(0xfff0dc, 1.3)
@@ -199,12 +197,13 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
   shadeScene.add(shade)
   disposables.push(shadeShape, shadePaint)
 
-  // The kept picture holds finished colours, so it is laid down exactly as it is.
+  // The kept picture holds finished colours, so it is laid down as it is, with the night over it.
   const picture = { value: null as ThreeModule.FramebufferTexture | null }
+  const nightfall = { value: 0 }
   const picturePaint = new THREE.ShaderMaterial({
-    uniforms: { picture },
+    uniforms: { picture, night: { value: new THREE.Vector3(...new THREE.Color(SHADE_COLOR).convertLinearToSRGB().toArray()) }, nightfall },
     vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: 'uniform sampler2D picture; varying vec2 at; void main() { gl_FragColor = texture2D(picture, at); }',
+    fragmentShader: 'uniform sampler2D picture; uniform vec3 night; uniform float nightfall; varying vec2 at; void main() { gl_FragColor = vec4(mix(texture2D(picture, at).rgb, night, nightfall), 1.0); }',
     blending: THREE.NoBlending,
     depthTest: false,
     depthWrite: false,
@@ -235,6 +234,13 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
   /** Where the view is: at the first window (0) or at the second (1). */
   let slid = 0
   let drawn: View | undefined
+  // Only leaves stir here, too little to miss it in their shadows, so a shadow is worked out only when the
+  // things in the niches change. Each window keeps its own, or both would be made in every frame of a slide.
+  const shadowMaps: Record<View, ThreeModule.DirectionalLightShadow['map']> = { wardrobe: null, storage: null }
+  const staleShadows = new Set<View>(['wardrobe', 'storage'])
+  const refreshShadows = () => {
+    staleShadows.add('wardrobe').add('storage')
+  }
   const hung = new Map<GarmentId, { material: ThreeModule.MeshStandardMaterial; color: ThreeModule.Color; stored: ThreeModule.Mesh }>()
 
   /** Fits a thing into a niche, against its back. */
@@ -247,16 +253,36 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
 
   function drawView(renderer: ThreeModule.WebGLRenderer, view: View, x: number, y: number, width: number, height: number) {
     for (const name of ['wardrobe', 'storage'] as const) views[name].visible = name === view
-    if (drawn !== view) keyLight.shadow.needsUpdate = true
+    if (drawn && drawn !== view) {
+      shadowMaps[drawn] = keyLight.shadow.map
+      keyLight.shadow.map = shadowMaps[view]
+    }
     drawn = view
+    keyLight.shadow.needsUpdate = staleShadows.delete(view)
     fit(view, width, height)
     renderer.setViewport(x, y, width, height)
     renderer.render(scene, camera)
   }
 
   return {
-    get inPlace() {
-      return sunk === 0 && dusk === 1
+    scenes: [[scene, camera], [shadeScene, shadeCamera], [pictureScene, shadeCamera]],
+    rehearsal(renderer) {
+      const size = renderer.getSize(new THREE.Vector2())
+      const inOnePixel = (draw: () => void) => () => {
+        renderer.setViewport(0, 0, 1, 1)
+        draw()
+        renderer.setViewport(0, 0, size.x, size.y)
+      }
+      return [
+        ...(['storage', 'wardrobe'] as const).map((view) => inOnePixel(() => drawView(renderer, view, 0, 0, 1, 1))),
+        inOnePixel(() => {
+          renderer.render(shadeScene, shadeCamera)
+          renderer.render(pictureScene, shadeCamera)
+        }),
+      ]
+    },
+    get isInView() {
+      return sunk < 1
     },
     update(deltaSeconds, shown, storage) {
       if (move.up !== shown) move = { up: shown, from: sunk, passed: 0 }
@@ -278,11 +304,12 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
       const below = sunk * height
       renderer.autoClear = false
       if (backdrop === 'kept') {
+        nightfall.value = SHADE_OPACITY * dusk
         renderer.render(pictureScene, shadeCamera)
       } else {
+        if (backdrop === 'keep') keepPicture(renderer)
         shadePaint.opacity = SHADE_OPACITY * dusk
         renderer.render(shadeScene, shadeCamera)
-        if (backdrop === 'keep') keepPicture(renderer)
       }
       renderer.clearDepth()
       const aside = THREE.MathUtils.smootherstep(slid, 0, 1) * width
@@ -304,7 +331,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
       views.wardrobe.add(garment)
       views.storage.add(stored)
       hung.set(id, { material, color: material.color.clone(), stored })
-      keyLight.shadow.needsUpdate = true
+      refreshShadows()
     },
     mark(worn) {
       for (const [id, { material, color, stored }] of hung) {
@@ -316,7 +343,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
         const stored = hung.get(id)?.stored
         if (stored) fitInto(stored, cellBox(index))
       })
-      keyLight.shadow.needsUpdate = true
+      refreshShadows()
     },
     placeAt(place, width, height) {
       fit(place.startsWith('cell-') || place === 'window-back' ? 'storage' : 'wardrobe', width, height)
@@ -333,6 +360,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
     dispose() {
       for (const item of disposables) item.dispose()
       picture.value?.dispose()
+      for (const map of Object.values(shadowMaps)) if (map !== keyLight.shadow.map) map?.dispose()
     },
   }
 }
