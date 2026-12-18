@@ -36,9 +36,9 @@ const PROPS: readonly {
   /** Metres from the middle to where a leaning thing touches the floor. */
   foot?: number
 }[] = [
-  { url: '/models/scene/bag.glb', position: [-0.578, 0.144, -0.1], turn: 0.4, size: 0.96, shadow: [0.3, 0.16] },
-  { url: '/models/scene/helmet.glb', position: [-0.194, 0.144, -0.105], turn: -0.62, size: 1, shadow: [0.3, 0.28] },
-  { url: '/models/scene/scroll.glb', position: [0.194, 0.144, -0.12], turn: 0, size: 1, shadow: [0.15, 0.1], foot: -0.085 },
+  { url: '/models/scene/helmet.glb', position: [-0.594, 0.144, -0.105], turn: 0.62, size: 1, shadow: [0.3, 0.28] },
+  { url: '/models/scene/scroll.glb', position: [-0.194, 0.144, -0.12], turn: 0, size: 1, shadow: [0.15, 0.1], foot: -0.085 },
+  { url: '/models/scene/bag.glb', position: [0.194, 0.144, -0.1], turn: 0.4, size: 0.96, shadow: [0.3, 0.16] },
   { url: '/models/scene/books.glb', position: [0.581, 0.144, -0.12], turn: 0, size: 1, shadow: [0.3, 0.2] },
 ]
 

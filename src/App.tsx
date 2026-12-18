@@ -452,7 +452,7 @@ function AppleIcon() {
 
 /** Screens with the framed portrait, in order. Nothing on them is compulsory. */
 /** The sections under the steps of the main screen, from left to right. */
-const HOME_TABS = ['inventory', 'player', 'quests', 'library'] as const
+const HOME_TABS = ['player', 'quests', 'inventory', 'library'] as const
 
 const LOOK_STEPS = ['type', 'hair', 'colours', 'face'] as const
 
