@@ -1,8 +1,9 @@
-import { Fragment, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import cornerImage from '../img/corner.png'
 import coupleImage from '../img/couple_1.jpeg'
 import characterArtImage from '../img/couple_3.jpeg'
 import backgroundMusic from '../sounds/main_1.mp3'
+import { playStoneSound, prepareStoneSound } from './stoneSound'
 import { CharacterPortrait3D } from './CharacterPortrait3D'
 import { PathEmblem } from './PathEmblem'
 import { GOALS, type GoalId } from './goals'
@@ -525,6 +526,18 @@ function App() {
     if (showLookScreen || showBodyScreen || showGoalScreen) window.scrollTo(0, 0)
   }, [showLookScreen, lookStep, showBodyScreen, showGoalScreen, showPlayerScreen])
 
+  useEffect(() => {
+    if (showHomeScreen) prepareStoneSound()
+  }, [showHomeScreen])
+
+  /** Every move of the Inventory, up, down or to its other window, sounds like sliding stone. */
+  function moveInventory(view: 'closed' | 'wardrobe' | 'storage') {
+    // Who turned the music off wants it quiet.
+    if (musicEnabled) void playStoneSound()
+    setShowInventory(view !== 'closed')
+    setShowStorage(view === 'storage')
+  }
+
   function showPrototypeMessage(message: string) {
     setNotice(message)
   }
@@ -743,7 +756,7 @@ function App() {
                       type="button"
                       className="home-tab"
                       lang={language}
-                      onClick={tab === 'player' ? () => setShowPlayerScreen(true) : tab === 'inventory' ? () => setShowInventory(true) : undefined}
+                      onClick={tab === 'player' ? () => setShowPlayerScreen(true) : tab === 'inventory' ? () => moveInventory('wardrobe') : undefined}
                     >
                       <span className="home-tab__name">{text[`${tab}Tab`]}</span>
                     </button>
@@ -787,21 +800,29 @@ function App() {
               {showInventory && (
                 <div ref={nichesRef} className="inventory" role="dialog" aria-modal="true" aria-label={showStorage ? text.storage : text.inventoryTab}>
                   {/* The coloured windows in the gables: the red arrow leads back, the blue one on. */}
-                  {!showStorage && (
+                  {showStorage ? (
+                    <button
+                      type="button"
+                      className="window-button window-button--back"
+                      data-place="window-back"
+                      aria-label={text.back}
+                      onClick={() => moveInventory('wardrobe')}
+                    />
+                  ) : (
                     <>
                       <button
                         type="button"
                         className="window-button window-button--back"
                         data-place="window-left"
                         aria-label={text.back}
-                        onClick={() => setShowInventory(false)}
+                        onClick={() => moveInventory('closed')}
                       />
                       <button
                         type="button"
                         className="window-button window-button--on"
                         data-place="window-right"
                         aria-label={text.storage}
-                        onClick={() => setShowStorage(true)}
+                        onClick={() => moveInventory('storage')}
                       />
                     </>
                   )}
@@ -816,7 +837,6 @@ function App() {
                       onClick={() => setWorn((now) => (now.includes(garment) ? now.filter((other) => other !== garment) : [...now, garment]))}
                     />
                   ))}
-                  <BackButton label={text.back} onClick={() => (showStorage ? setShowStorage(false) : setShowInventory(false))} />
                 </div>
               )}
 

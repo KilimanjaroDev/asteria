@@ -18,6 +18,9 @@ const CELL = { width: 0.233, height: 0.226, top: 1.3214, pitch: 0.2741 }
 /** The round windows in the gables: middle in metres. The side ones are buttons. */
 const WINDOW_SIZE = 0.2
 const WINDOWS = { left: [-0.374, 2.237, -0.045], middle: [0, 2.46, 0.003], right: [0.374, 2.237, -0.045] } as const
+/** The windows in the arch over the second window: the left one is the way back. */
+const ARCH_WINDOWS = { left: [-0.31, 1.86, -0.002], rose: [0, 2.235, -0.004], right: [0.31, 1.855, -0.004] } as const
+const ARCH_WINDOW_SIZE = 0.24
 /** Depth of the back of a niche, and the part of its width and height that a thing takes. */
 const NICHE_BACK = -0.17
 const NICHE_FILL = 0.88
@@ -32,7 +35,7 @@ type Box = { x: number; y: number; width: number; height: number }
 /** The two windows of the Inventory: what the figure wears, and the things that are not worn. */
 type View = 'wardrobe' | 'storage'
 /** What the page can lay an element over; `cell-0` is the first cell of the second window. */
-export type WardrobePlace = GarmentId | `cell-${number}` | 'window-left' | 'window-right'
+export type WardrobePlace = GarmentId | `cell-${number}` | 'window-left' | 'window-right' | 'window-back'
 
 function cellBox(index: number): Box {
   const row = Math.min(Math.floor(index / CELL_COLUMNS.length), CELL_ROWS - 1)
@@ -44,6 +47,7 @@ function boxOf(place: WardrobePlace): Box {
     const [x, y] = WINDOWS[place === 'window-left' ? 'left' : 'right']
     return { x, y, width: WINDOW_SIZE, height: WINDOW_SIZE }
   }
+  if (place === 'window-back') return { x: ARCH_WINDOWS.left[0], y: ARCH_WINDOWS.left[1], width: ARCH_WINDOW_SIZE, height: ARCH_WINDOW_SIZE }
   if (place === 'shirt' || place === 'trousers') return NICHES[place]
   return cellBox(Number(place.slice('cell-'.length)))
 }
@@ -53,8 +57,8 @@ function boxOf(place: WardrobePlace): Box {
  * figure wears. It rises over the darkened main screen and fills the whole view. Like the cells, it
  * is drawn after the evening scene, with its own camera.
  *
- * A second window, for the things that are not worn, stands to the right of it: the lower part alone, with
- * even cells and no gables, in the middle of the view. It has the same textures, so it costs next to nothing.
+ * A second window, for the things that are not worn, stands to the right of it: the same lower part, with
+ * even cells, under one great Gothic arch with a rose window.
  */
 export type StoneWardrobe = {
   /** Moves the wardrobe up into the view (`shown`) or back down out of it, and the view to the second window (`storage`) or back. */
@@ -75,8 +79,8 @@ const WARDROBE_URL = '/models/scene/wardrobe.glb'
 /** The size of the model in metres, with a little air at the sides and over the peak. */
 const MODEL_WIDTH = 1.45
 const MODEL_HEIGHT = 2.95
-/** Middle of the height of the second window, from its foot to its cornice. */
-const STORAGE_MIDDLE = 0.775
+/** Middle of the height of the second window, from its foot to the peak of its arch. */
+const STORAGE_MIDDLE = 1.34
 /** Depth of the plane these are measured in: the front of the cornice. */
 const FRONT = 0.1
 const CAMERA_HEIGHT = 1.46
@@ -92,6 +96,8 @@ const SHADE_COLOR = '#050a1c'
 const SHADE_OPACITY = 0.86
 
 const RISE_SECONDS = 0.9
+/** Going down is quicker and moves most in the middle, where the sound of the stone is loudest. */
+const SINK_SECONDS = 0.65
 /** Seconds the view takes from one window to the other. */
 const SLIDE_SECONDS = 0.7
 
@@ -119,15 +125,18 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
   /** What only one of the two windows shows. */
   const views: Record<View, ThreeModule.Group> = { wardrobe: new THREE.Group(), storage: new THREE.Group() }
   const ivies = [createIvy(THREE, scene, model, 'wardrobe'), createIvy(THREE, views.wardrobe, model, 'wardrobeOwn')]
-  for (const [view, name] of [['wardrobe', 'WardrobeNiches'], ['storage', 'StorageCells']] as const) {
+  for (const [view, name] of [['wardrobe', 'WardrobeNiches'], ['storage', 'StorageCells'], ['storage', 'StorageArch']] as const) {
     const stones = model.getObjectByName(name)
     if (stones) views[view].add(stones)
     scene.add(views[view])
   }
   const glass = createStainedGlass(THREE)
-  glass.add(views.wardrobe, 'arrowLeft', 'ruby', WINDOWS.left)
+  glass.add(views.wardrobe, 'arrowLeft', 'ruby', WINDOWS.left, { isButton: true })
   glass.add(views.wardrobe, 'trefoil', 'emerald', WINDOWS.middle)
-  glass.add(views.wardrobe, 'arrowRight', 'sapphire', WINDOWS.right)
+  glass.add(views.wardrobe, 'arrowRight', 'sapphire', WINDOWS.right, { isButton: true })
+  glass.add(views.storage, 'arrowLeft', 'ruby', ARCH_WINDOWS.left, { isButton: true, scale: 1.18 })
+  glass.add(views.storage, 'rose', 'emerald', ARCH_WINDOWS.rose)
+  glass.add(views.storage, 'largeTrefoil', 'sapphire', ARCH_WINDOWS.right)
   disposables.push(...ivies, glass)
 
   // The light of the cells (see stoneCells.ts), so that the stone is the same.
@@ -182,8 +191,12 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
   shadeScene.add(shade)
   disposables.push(shadeShape, shadePaint)
 
-  /** How far the wardrobe has risen, 0 to 1. */
-  let risen = 0
+  /** How dark the night behind the wardrobe is, 0 to 1. */
+  let dusk = 0
+  /** How far the wardrobe is below its place: 0 stands there, 1 is out of the view. */
+  let sunk = 1
+  /** The present move up or down: where it began, and how much of its time has passed. */
+  let move = { up: false, from: 1, passed: 1 }
   /** Where the view is: at the first window (0) or at the second (1). */
   let slid = 0
   let drawn: View | undefined
@@ -208,25 +221,30 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
 
   return {
     update(deltaSeconds, shown, storage) {
-      const step = deltaSeconds / RISE_SECONDS
-      risen = THREE.MathUtils.clamp(risen + (shown ? step : -step), 0, 1)
+      if (move.up !== shown) move = { up: shown, from: sunk, passed: 0 }
+      const step = deltaSeconds / (shown ? RISE_SECONDS : SINK_SECONDS)
+      dusk = THREE.MathUtils.clamp(dusk + (shown ? step : -step), 0, 1)
+      move.passed = Math.min(move.passed + step, 1)
+      sunk = shown
+        ? move.from * (1 - move.passed) ** 3
+        : move.from + (1 - move.from) * THREE.MathUtils.smoothstep(move.passed, 0, 1)
       const slide = deltaSeconds / SLIDE_SECONDS
-      slid = risen === 0 ? 0 : THREE.MathUtils.clamp(slid + (storage ? slide : -slide), 0, 1)
+      slid = sunk === 1 ? 0 : THREE.MathUtils.clamp(slid + (storage ? slide : -slide), 0, 1)
       // With reduced motion the wardrobe is there at once, after endless seconds, and leaves and light stand still.
-      if (risen === 0 || !Number.isFinite(deltaSeconds)) return
+      if (sunk === 1 || !Number.isFinite(deltaSeconds)) return
       for (const ivy of ivies) ivy.update(deltaSeconds)
       glass.update(deltaSeconds)
     },
     draw(renderer, width, height) {
-      if (risen === 0) return
-      const sunk = (1 - risen) ** 3 * height
-      shadePaint.opacity = SHADE_OPACITY * risen
+      if (sunk === 1) return
+      const below = sunk * height
+      shadePaint.opacity = SHADE_OPACITY * dusk
       renderer.autoClear = false
       renderer.render(shadeScene, shadeCamera)
       renderer.clearDepth()
       const aside = THREE.MathUtils.smootherstep(slid, 0, 1) * width
-      if (slid < 1) drawView(renderer, 'wardrobe', -aside, -sunk, width, height)
-      if (slid > 0) drawView(renderer, 'storage', width - aside, -sunk, width, height)
+      if (slid < 1) drawView(renderer, 'wardrobe', -aside, -below, width, height)
+      if (slid > 0) drawView(renderer, 'storage', width - aside, -below, width, height)
       renderer.setViewport(0, 0, width, height)
       renderer.autoClear = true
     },
@@ -258,7 +276,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
       keyLight.shadow.needsUpdate = true
     },
     placeAt(place, width, height) {
-      fit(place.startsWith('cell-') ? 'storage' : 'wardrobe', width, height)
+      fit(place.startsWith('cell-') || place === 'window-back' ? 'storage' : 'wardrobe', width, height)
       camera.updateMatrixWorld()
       const niche = boxOf(place)
       const corner = (x: number, y: number) => {

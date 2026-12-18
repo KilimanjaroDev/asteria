@@ -775,7 +775,9 @@
   pointer-events: none;
 }
 
+/* Until the 3D view has set its place (the wardrobe is not loaded), a touch anywhere leads back. */
 .window-button--back {
+  inset: 0;
   --window-light: 255 70 60;
 }
 
@@ -791,14 +793,6 @@
 .window-button:focus-visible {
   outline: 2px solid #ffd98a;
   outline-offset: 2px;
-}
-
-/* In the dark corner beside the left gable. */
-.inventory .screen-back {
-  position: absolute;
-  top: calc(12px + env(safe-area-inset-top, 0px));
-  left: 12px;
-  animation: goal-in 400ms ease-out 500ms backwards;
 }
 
 .home-steps,
@@ -2655,8 +2649,7 @@
   .body-panel__name,
   .auth-card--goal .body-stage::after,
   .auth-card--goal .character-continue,
-  .auth-card--goal .screen-back,
-  .inventory .screen-back {
+  .auth-card--goal .screen-back {
     animation: none;
   }
 
