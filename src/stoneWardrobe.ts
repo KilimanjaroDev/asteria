@@ -61,10 +61,12 @@ function boxOf(place: WardrobePlace): Box {
  * even cells, under one great Gothic arch with a rose window.
  */
 export type StoneWardrobe = {
+  /** It stands in its place, with the main screen in the dark behind it. */
+  readonly inPlace: boolean
   /** Moves the wardrobe up into the view (`shown`) or back down out of it, and the view to the second window (`storage`) or back. */
   update: (deltaSeconds: number, shown: boolean, storage: boolean) => void
-  /** Draws the wardrobe over the finished frame. */
-  draw: (renderer: ThreeModule.WebGLRenderer, width: number, height: number) => void
+  /** Draws the wardrobe over the finished frame, or over the kept picture of it (see Backdrop). */
+  draw: (renderer: ThreeModule.WebGLRenderer, width: number, height: number, backdrop: Backdrop) => void
   /** Hangs a garment in its niche, and a copy for the second window. */
   hang: (id: GarmentId, garment: ThreeModule.Mesh) => void
   /** Lights the garments that are on; the others hang in the shade, and lie in the second window. */
@@ -73,6 +75,12 @@ export type StoneWardrobe = {
   placeAt: (place: WardrobePlace, width: number, height: number) => { left: number; top: number; width: number; height: number }
   dispose: () => void
 }
+
+/**
+ * What is behind the wardrobe: the frame just drawn (`live`), the same frame but kept as a picture too
+ * (`keep`), or that picture (`kept`), so that the main screen need not be drawn again while it is in the dark.
+ */
+export type Backdrop = 'live' | 'keep' | 'kept'
 
 const WARDROBE_URL = '/models/scene/wardrobe.glb'
 
@@ -191,6 +199,33 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
   shadeScene.add(shade)
   disposables.push(shadeShape, shadePaint)
 
+  // The kept picture holds finished colours, so it is laid down exactly as it is.
+  const picture = { value: null as ThreeModule.FramebufferTexture | null }
+  const picturePaint = new THREE.ShaderMaterial({
+    uniforms: { picture },
+    vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'uniform sampler2D picture; varying vec2 at; void main() { gl_FragColor = texture2D(picture, at); }',
+    blending: THREE.NoBlending,
+    depthTest: false,
+    depthWrite: false,
+  })
+  const pictureScene = new THREE.Scene()
+  const picturePlane = new THREE.Mesh(shadeShape, picturePaint)
+  picturePlane.frustumCulled = false
+  pictureScene.add(picturePlane)
+  disposables.push(picturePaint)
+  const bufferSize = new THREE.Vector2()
+
+  function keepPicture(renderer: ThreeModule.WebGLRenderer) {
+    renderer.getDrawingBufferSize(bufferSize)
+    const { x, y } = bufferSize
+    if (picture.value?.image.width !== x || picture.value.image.height !== y) {
+      picture.value?.dispose()
+      picture.value = new THREE.FramebufferTexture(x, y)
+    }
+    renderer.copyFramebufferToTexture(picture.value)
+  }
+
   /** How dark the night behind the wardrobe is, 0 to 1. */
   let dusk = 0
   /** How far the wardrobe is below its place: 0 stands there, 1 is out of the view. */
@@ -220,6 +255,9 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
   }
 
   return {
+    get inPlace() {
+      return sunk === 0 && dusk === 1
+    },
     update(deltaSeconds, shown, storage) {
       if (move.up !== shown) move = { up: shown, from: sunk, passed: 0 }
       const step = deltaSeconds / (shown ? RISE_SECONDS : SINK_SECONDS)
@@ -235,12 +273,17 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
       for (const ivy of ivies) ivy.update(deltaSeconds)
       glass.update(deltaSeconds)
     },
-    draw(renderer, width, height) {
+    draw(renderer, width, height, backdrop) {
       if (sunk === 1) return
       const below = sunk * height
-      shadePaint.opacity = SHADE_OPACITY * dusk
       renderer.autoClear = false
-      renderer.render(shadeScene, shadeCamera)
+      if (backdrop === 'kept') {
+        renderer.render(pictureScene, shadeCamera)
+      } else {
+        shadePaint.opacity = SHADE_OPACITY * dusk
+        renderer.render(shadeScene, shadeCamera)
+        if (backdrop === 'keep') keepPicture(renderer)
+      }
       renderer.clearDepth()
       const aside = THREE.MathUtils.smootherstep(slid, 0, 1) * width
       if (slid < 1) drawView(renderer, 'wardrobe', -aside, -below, width, height)
@@ -289,6 +332,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
     },
     dispose() {
       for (const item of disposables) item.dispose()
+      picture.value?.dispose()
     },
   }
 }

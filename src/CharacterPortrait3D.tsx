@@ -149,6 +149,8 @@ const STEP_BACK_HEAD_AT = 0.25
 const DRAG_TURN = 0.012
 /** Radians the upper arms lift away from the heaviest body. */
 const ARM_SPREAD = 0.26
+/** Seconds the main screen goes on behind the wardrobe after a garment is put on or taken off. */
+const DRESSING_SECONDS = 1
 /** Arms straight down (in the units of the spread), as clothes hang in the wardrobe. */
 const ARMS_DOWN = -0.9
 const NO_GARMENTS: readonly GarmentId[] = []
@@ -472,6 +474,10 @@ export function CharacterPortrait3D({
       // The wardrobe is loaded once the player is on the main screen.
       let wardrobe: StoneWardrobe | undefined
       let wardrobeAsked = false
+      // While the wardrobe stands, the dark main screen behind it is a picture of its last frame, and waits.
+      let backdropKept = false
+      /** Seconds until that picture may be taken. */
+      let backdropWait = 0
       function askForWardrobe() {
         if (wardrobeAsked || !restingRef.current) return
         wardrobeAsked = true
@@ -869,8 +875,15 @@ export function CharacterPortrait3D({
         return isFullBody ? !closeUpRef.current : turnableRef.current || faceEditingRef.current
       }
 
+      /** Nothing but the figure's idle life moves on the main screen, and the wardrobe stands before it. */
+      function canKeepBackdrop() {
+        if (prefersReducedMotion || !wardrobe?.inPlace || !wardrobeOpenRef.current || backdropWait > 0) return false
+        return closeUpProgress % 1 === 0 && stepBackProgress % 1 === 0 && (!cells || cells.inPlace)
+      }
+
       function update(deltaSeconds: number) {
         time += deltaSeconds
+        backdropWait = Math.max(backdropWait - deltaSeconds, 0)
 
         const isCloseUp = isFullBody && closeUpRef.current
         const isFaceEditing = !isFullBody && faceEditingRef.current
@@ -1010,7 +1023,8 @@ export function CharacterPortrait3D({
         }
         cells?.draw(renderer, container.clientWidth)
         askForWardrobe()
-        wardrobe?.draw(renderer, container.clientWidth, container.clientHeight)
+        backdropKept = canKeepBackdrop()
+        wardrobe?.draw(renderer, container.clientWidth, container.clientHeight, backdropKept ? 'keep' : 'live')
         if (isFullBody) placeOnStone()
         placeNiches()
         // Like the blink, the lift must not be there when the mixer runs again.
@@ -1038,6 +1052,9 @@ export function CharacterPortrait3D({
         }
         if (disposed) return
         stance?.measure(clothes.worn())
+        // The figure behind the wardrobe is dressed too, and its arms need a moment to settle.
+        backdropKept = false
+        backdropWait = DRESSING_SECONDS
         redrawRef.current?.()
       }
 
@@ -1045,6 +1062,12 @@ export function CharacterPortrait3D({
         const now = performance.now()
         const deltaSeconds = Math.min((now - lastFrame) / 1000, 0.1)
         lastFrame = now
+        if (backdropKept && wardrobe && wardrobeOpenRef.current) {
+          wardrobe.update(deltaSeconds, true, storageOpenRef.current)
+          wardrobe.draw(renderer, container.clientWidth, container.clientHeight, 'kept')
+          placeNiches()
+          return
+        }
         update(deltaSeconds)
         draw()
       }
@@ -1070,6 +1093,10 @@ export function CharacterPortrait3D({
       }
 
       container.appendChild(canvas)
+      // A phone may take the graphics memory back, and the kept picture with it.
+      canvas.addEventListener('webglcontextrestored', () => {
+        backdropKept = false
+      })
       const resizeObserver = new ResizeObserver(resize)
       resizeObserver.observe(container)
       resize()
