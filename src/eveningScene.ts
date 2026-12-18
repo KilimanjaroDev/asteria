@@ -208,7 +208,7 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene, arch?
     })
   }
 
-  const ivy = arch && keep(createIvy(THREE, scene, arch))
+  const ivy = arch && keep(createIvy(THREE, scene, arch, 'arch'))
 
   // Soft shadow under the feet.
   const shadow = addPicture(

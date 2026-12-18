@@ -3,7 +3,7 @@ import type { Mesh } from 'three'
 import type { BodyAppearance, BodySliderId } from './bodyShape'
 import { createEveningScene, loadArch } from './eveningScene'
 import { CELLS_RATIO, loadStoneCells, type StoneCells } from './stoneCells'
-import { loadStoneWardrobe, type StoneWardrobe } from './stoneWardrobe'
+import { loadStoneWardrobe, type StoneWardrobe, type WardrobePlace } from './stoneWardrobe'
 import { createShaper } from './shapedMesh'
 import { createLegPress } from './legPress'
 import { createStance } from './stance'
@@ -50,11 +50,13 @@ type CharacterPortrait3DProps = {
   resting?: boolean
   /** The Inventory is open: the stone wardrobe stands over the main screen. */
   wardrobeOpen?: boolean
+  /** The Inventory shows its second window, with the things that are not worn. */
+  storageOpen?: boolean
   /** The clothes that are on. */
   worn?: readonly GarmentId[]
   /** All clothes there are for this figure; they hang in the wardrobe. */
   garments?: readonly GarmentId[]
-  /** Holds an element with `data-garment` for each niche; the view lays them over the niches. */
+  /** Holds elements with `data-place` (see WardrobePlace); the view lays them over those places of the wardrobe. */
   nichesRef?: RefObject<HTMLElement | null>
   /**
    * Full-body view only: an element of the page that is kept on a stone of the
@@ -358,6 +360,7 @@ export function CharacterPortrait3D({
   focus,
   resting = false,
   wardrobeOpen = false,
+  storageOpen = false,
   worn = NO_GARMENTS,
   garments = NO_GARMENTS,
   nichesRef,
@@ -377,6 +380,7 @@ export function CharacterPortrait3D({
   const focusRef = useRef(focus)
   const restingRef = useRef(resting)
   const wardrobeOpenRef = useRef(wardrobeOpen)
+  const storageOpenRef = useRef(storageOpen)
   const wornRef = useRef(worn)
   const garmentsRef = useRef(garments)
   /** Puts on the wanted clothes; set once the model is loaded. */
@@ -408,8 +412,9 @@ export function CharacterPortrait3D({
     focusRef.current = focus
     restingRef.current = resting
     wardrobeOpenRef.current = wardrobeOpen
+    storageOpenRef.current = storageOpen
     redrawRef.current?.()
-  }, [closeUp, stepBack, turnable, faceEditing, focus, resting, wardrobeOpen])
+  }, [closeUp, stepBack, turnable, faceEditing, focus, resting, wardrobeOpen, storageOpen])
 
   useEffect(() => {
     const host = hostRef.current
@@ -914,7 +919,7 @@ export function CharacterPortrait3D({
 
         evening?.update(deltaSeconds, camera, closeUpProgress)
         cells?.update(deltaSeconds, restingRef.current)
-        wardrobe?.update(deltaSeconds, wardrobeOpenRef.current)
+        wardrobe?.update(deltaSeconds, wardrobeOpenRef.current, storageOpenRef.current)
         mixer.update(deltaSeconds)
         stance?.update(deltaSeconds)
       }
@@ -1001,7 +1006,7 @@ export function CharacterPortrait3D({
         // With reduced motion the cells and the wardrobe are there at once.
         if (prefersReducedMotion) {
           cells?.update(Infinity, restingRef.current)
-          wardrobe?.update(Infinity, wardrobeOpenRef.current)
+          wardrobe?.update(Infinity, wardrobeOpenRef.current, storageOpenRef.current)
         }
         cells?.draw(renderer, container.clientWidth)
         askForWardrobe()
@@ -1017,8 +1022,8 @@ export function CharacterPortrait3D({
       /** Lays the page's elements over the niches of the wardrobe. */
       function placeNiches() {
         if (!wardrobe || !wardrobeOpenRef.current) return
-        for (const element of nichesRef?.current?.querySelectorAll<HTMLElement>('[data-garment]') ?? []) {
-          const place = wardrobe.nicheAt(element.dataset.garment as GarmentId, container.clientWidth, container.clientHeight)
+        for (const element of nichesRef?.current?.querySelectorAll<HTMLElement>('[data-place]') ?? []) {
+          const place = wardrobe.placeAt(element.dataset.place as WardrobePlace, container.clientWidth, container.clientHeight)
           for (const [side, value] of Object.entries(place)) element.style.setProperty(side, `${value.toFixed(1)}px`)
         }
       }

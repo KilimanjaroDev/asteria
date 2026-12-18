@@ -48,6 +48,15 @@ const PROPS: readonly {
  */
 export const CELLS_PAINT = [1.16, 1.135, 1] as const
 
+/**
+ * Shade over the stone inside the cells, so that the things in them stand out: how much of its
+ * red, green and blue is left at the back wall, and the depths in metres where the shade
+ * begins and where it is full. The front and the things themselves stay light.
+ */
+const BACK_SHADE = 'vec3(0.58, 0.55, 0.52)'
+const SHADE_FROM = '-0.07'
+const SHADE_FULL = '-0.24'
+
 /** The part of the model in view, in metres, measured in the plane of the cornice. */
 const VIEW_WIDTH = 1.704
 const VIEW_HEIGHT = 0.606
@@ -138,6 +147,17 @@ export async function loadStoneCells(THREE: Three, loader: GLTFLoader): Promise<
     })
   }
   place(model, CELLS_PAINT)
+  model.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return
+    const material = object.material as ThreeModule.MeshStandardMaterial
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = `varying float vDepth;\n${shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDepth = position.z;')}`
+      shader.fragmentShader = `varying float vDepth;\n${shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>\ndiffuseColor.rgb *= mix(vec3(1.0), ${BACK_SHADE}, 1.0 - smoothstep(${SHADE_FULL}, ${SHADE_FROM}, vDepth));`,
+      )}`
+    }
+  })
 
   const shadowPicture = new THREE.CanvasTexture(paintShadow())
   const shadowShape = new THREE.PlaneGeometry(1, 1)

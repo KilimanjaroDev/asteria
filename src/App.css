@@ -753,6 +753,46 @@
   outline-offset: 2px;
 }
 
+/* The round stained-glass windows: the glass is drawn by the 3D view; a press lets more light through. */
+.window-button {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.window-button::after {
+  content: '';
+  position: absolute;
+  inset: -30%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(var(--window-light) / 60%), rgb(var(--window-light) / 0%) 70%);
+  opacity: 0;
+  transition: opacity 350ms ease-out;
+  pointer-events: none;
+}
+
+.window-button--back {
+  --window-light: 255 70 60;
+}
+
+.window-button--on {
+  --window-light: 70 130 255;
+}
+
+.window-button:active::after {
+  opacity: 1;
+  transition-duration: 60ms;
+}
+
+.window-button:focus-visible {
+  outline: 2px solid #ffd98a;
+  outline-offset: 2px;
+}
+
 /* In the dark corner beside the left gable. */
 .inventory .screen-back {
   position: absolute;

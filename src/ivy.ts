@@ -4,11 +4,10 @@ type Three = typeof ThreeModule
 type Vector = ThreeModule.Vector3
 
 /**
- * Ivy on the arch: thick over the left column, with thin shoots running out over the
- * arch, the wall and the floor, and about a third as much on the side of the torch.
+ * Ivy on the stones: on the arch, and on the wardrobe of the Inventory.
  *
- * It is grown in code over the stones of the loaded arch, so there is no file to download,
- * and it is one mesh of fewer than 3000 triangles: one draw call. The leaves are cut as
+ * It is grown in code over the loaded stones, so there is no file to download,
+ * and each plant is one mesh of fewer than 3000 triangles: one draw call. The leaves are cut as
  * geometry, not as see-through pictures, which phones draw slowly. The wind is worked out
  * by the graphics chip alone.
  */
@@ -37,7 +36,20 @@ type Strand = {
   fresh: number
 }
 
-const STRANDS: readonly Strand[] = [
+/** A plant: where it grows, and how. */
+type Plant = {
+  strands: readonly Strand[]
+  /** Size of the leaves; 1 on the arch. */
+  leafSize: number
+  /** Depth in metres that the ivy never sinks behind: over a hollow it hangs in the air. */
+  behind: number
+}
+
+/**
+ * Thick over the left column, with thin shoots running out over the arch, the wall
+ * and the floor, and about a third as much on the side of the torch.
+ */
+const ARCH_STRANDS: readonly Strand[] = [
   // Three stems wind round each other up the left column.
   {
     path: [[-0.6, 0.02], [-0.63, 0.2], [-0.6, 0.36], [-0.655, 0.55], [-0.57, 0.78], [-0.63, 1.02], [-0.565, 1.26], [-0.62, 1.46], [-0.58, 1.6]],
@@ -81,6 +93,75 @@ const STRANDS: readonly Strand[] = [
   },
 ]
 
+/**
+ * One long garland along the cornice, which sags before the large middle niche, with shoots
+ * down the columns and over the foot. Both windows of the Inventory have it. The niches stay free.
+ */
+const WARDROBE_STRANDS: readonly Strand[] = [
+  {
+    path: [
+      [-0.655, 1.49], [-0.64, 1.585], [-0.54, 1.625], [-0.41, 1.54], [-0.32, 1.555], [-0.265, 1.625], [-0.15, 1.57], [-0.08, 1.53], [-0.035, 1.575],
+      [0.07, 1.455], [0.17, 1.355], [0.243, 1.395], [0.277, 1.55], [0.32, 1.61], [0.38, 1.546], [0.447, 1.592], [0.505, 1.546], [0.565, 1.58], [0.67, 1.53],
+    ],
+    pieces: 46, thickness: 0.01, grown: 84, young: 74, spread: 0.034, depth: 0.026, fresh: 0,
+  },
+  // Round the left column: it comes out in front four times and goes behind the stone between.
+  {
+    path: [[-0.65, 1.5], [-0.58, 1.42], [-0.57, 1.32], [-0.615, 1.26], [-0.645, 1.19]],
+    pieces: 8, thickness: 0.008, grown: 9, young: 9, spread: 0.022, depth: 0.018, fresh: 0,
+  },
+  {
+    path: [[-0.565, 1.06], [-0.605, 0.97], [-0.645, 0.87]],
+    pieces: 5, thickness: 0.008, grown: 6, young: 6, spread: 0.02, depth: 0.018, fresh: 0,
+  },
+  {
+    path: [[-0.565, 0.74], [-0.62, 0.66], [-0.645, 0.59], [-0.62, 0.45]],
+    pieces: 6, thickness: 0.009, grown: 8, young: 7, spread: 0.022, depth: 0.018, fresh: 0,
+  },
+  {
+    path: [[-0.565, 0.36], [-0.58, 0.26], [-0.65, 0.14]],
+    pieces: 5, thickness: 0.01, grown: 8, young: 6, spread: 0.026, depth: 0.02, fresh: 0,
+  },
+  // Down the right column, to a young tip.
+  {
+    path: [[0.66, 1.53], [0.665, 1.46], [0.615, 1.38], [0.625, 1.3], [0.675, 1.22], [0.655, 1.07], [0.59, 0.97], [0.625, 0.885]],
+    pieces: 15, thickness: 0.008, grown: 19, young: 22, spread: 0.026, depth: 0.02, fresh: 0.35,
+  },
+  // Along the foot.
+  {
+    path: [[-0.56, 0.3], [-0.545, 0.18], [-0.5, 0.12], [-0.385, 0.117], [-0.256, 0.065], [-0.165, 0.12], [-0.097, 0.117], [-0.03, 0.075], [0.04, 0.07], [0.124, 0.125], [0.209, 0.114]],
+    pieces: 20, thickness: 0.009, grown: 25, young: 29, spread: 0.026, depth: 0.02, fresh: 0.3,
+  },
+  {
+    path: [[-0.55, 0.22], [-0.505, 0.195], [-0.45, 0.2], [-0.368, 0.14]],
+    pieces: 5, thickness: 0.006, grown: 5, young: 9, spread: 0.02, depth: 0.016, fresh: 0.4,
+  },
+]
+
+/** Only on the first window, which has gables and niches. */
+const WARDROBE_OWN_STRANDS: readonly Strand[] = [
+  // Up into the right gable.
+  {
+    path: [[0.325, 1.6], [0.36, 1.7], [0.335, 1.83], [0.378, 1.94], [0.4, 2.03]],
+    pieces: 9, thickness: 0.007, grown: 8, young: 16, spread: 0.024, depth: 0.018, fresh: 0.5,
+  },
+  // Up the post beside the middle niches, with a shoot along their shelf.
+  {
+    path: [[-0.148, 0.11], [-0.2, 0.215], [-0.265, 0.315], [-0.225, 0.43], [-0.188, 0.53], [-0.192, 0.63], [-0.18, 0.78], [-0.222, 0.885]],
+    pieces: 15, thickness: 0.009, grown: 21, young: 23, spread: 0.024, depth: 0.02, fresh: 0.3,
+  },
+  {
+    path: [[-0.192, 0.615], [-0.13, 0.64], [-0.063, 0.615], [0.005, 0.62], [0.09, 0.64]],
+    pieces: 7, thickness: 0.006, grown: 5, young: 13, spread: 0.018, depth: 0.014, fresh: 0.5,
+  },
+]
+
+const PLANTS = {
+  arch: { strands: ARCH_STRANDS, leafSize: 1, behind: -Infinity },
+  wardrobe: { strands: WARDROBE_STRANDS, leafSize: 0.74, behind: 0.03 },
+  wardrobeOwn: { strands: WARDROBE_OWN_STRANDS, leafSize: 0.74, behind: 0.03 },
+} as const satisfies Record<string, Plant>
+
 /** Outline of the right half of a leaf one metre long, from the stalk to the tip: across, along, and out of the leaf. */
 const GROWN_HALF = [[0.36, -0.1, -0.07], [0.32, 0.18, 0.03], [0.6, 0.43, -0.1], [0.255, 0.51, 0.04]] as const
 const YOUNG_HALF = [[0.43, 0.14, -0.06], [0.23, 0.42, 0.04]] as const
@@ -100,7 +181,7 @@ const LEAF_COLOR = '#6b9440'
 const FRESH_COLOR = '#b3d069'
 const STEM_COLOR = '#5c4c34'
 
-/** Size of a cell of the measured stone front, in metres, and the part of the arch it covers. */
+/** Size of a cell of the measured stone front, in metres, and the part of the stones it covers. */
 const CELL = 0.01
 const LEFT = -1.3
 const COLUMNS = 260
@@ -116,11 +197,11 @@ attribute vec3 wind;`
 const WIND_MOVE = /* glsl */ `
 #include <begin_vertex>
 {
-  // Gusts cross the arch, so now one place stirs and now another.
+  // Gusts cross the stones, so now one place stirs and now another.
   float gust = sin(position.x * 2.3 + position.y * 1.6 - windTime * 0.8) + 0.7 * sin(position.y * 3.1 - position.x + windTime * 0.47);
   gust = smoothstep(-0.1, 1.5, gust);
   float beat = 0.7 * sin(windTime * (2.2 + fract(wind.y) * 1.8) + wind.y) + 0.3 * sin(windTime * 5.7 + wind.y * 2.0);
-  // Sideways as well as out of the stone: the player sees the arch from the front.
+  // Sideways as well as out of the stone: the player sees the stones from the front.
   transformed += (normal * 0.7 + vec3(0.8, 0.3, 0.0)) * wind.x * beat * (0.15 + 0.85 * gust);
   transformed.x += wind.z * (sin(windTime * 1.1 + position.y * 2.0) * (0.3 + gust));
 }`
@@ -134,12 +215,12 @@ function createRandom(seed: number) {
   }
 }
 
-/** How far forward the stones of the arch come at each place, seen from the front. */
-function measureFront(THREE: Three, arch: ThreeModule.Group) {
+/** How far forward the stones come at each place, seen from the front. */
+function measureFront(THREE: Three, stones: ThreeModule.Object3D, behind: number) {
   const front = new Float32Array(COLUMNS * ROWS).fill(-Infinity)
   const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const
-  arch.updateMatrixWorld(true)
-  arch.traverse((object) => {
+  stones.updateMatrixWorld(true)
+  stones.traverse((object) => {
     // The steps lie in front of the wall, so they would pull the foot of the ivy forward.
     if (!(object instanceof THREE.Mesh) || object.name === 'Platform') return
     const geometry = object.geometry as ThreeModule.BufferGeometry
@@ -180,9 +261,9 @@ function measureFront(THREE: Three, arch: ThreeModule.Group) {
           depth = Math.max(depth, front[j * COLUMNS + i])
         }
       }
-      if (depth > -Infinity) return depth
+      if (depth > -Infinity) return Math.max(depth, behind)
     }
-    return -0.45
+    return Math.max(-0.45, behind)
   }
 }
 
@@ -218,10 +299,12 @@ function paintLeaf() {
   return canvas
 }
 
-export function createIvy(THREE: Three, scene: ThreeModule.Scene, arch: ThreeModule.Group): Ivy {
+/** Grows ivy over `stones` and adds it to `parent`. The stones must already stand in their place. */
+export function createIvy(THREE: Three, parent: ThreeModule.Object3D, stones: ThreeModule.Object3D, place: keyof typeof PLANTS): Ivy {
+  const { strands, leafSize, behind }: Plant = PLANTS[place]
   const random = createRandom(11)
   const between = (from: number, to: number) => from + random() * (to - from)
-  const frontAt = measureFront(THREE, arch)
+  const frontAt = measureFront(THREE, stones, behind)
 
   const positions: number[] = []
   const normals: number[] = []
@@ -277,7 +360,7 @@ export function createIvy(THREE: Three, scene: ThreeModule.Scene, arch: ThreeMod
     }
   }
 
-  for (const strand of STRANDS) {
+  for (const strand of strands) {
     const curve = new THREE.CatmullRomCurve3(
       strand.path.map(([x, y, z]) => new THREE.Vector3(x, y, z ?? frontAt(x, y))),
       false,
@@ -330,7 +413,7 @@ export function createIvy(THREE: Three, scene: ThreeModule.Scene, arch: ThreeMod
       const height = random()
       const taper = strand.fresh ? 1 - 0.35 * share : 1
       const [shortest, longest] = isGrown ? GROWN_LENGTH : YOUNG_LENGTH
-      const length = between(shortest, longest) * taper
+      const length = between(shortest, longest) * taper * leafSize
 
       const ahead = stemAt(Math.min(share + 0.02, 1)).sub(stemAt(Math.max(share - 0.02, 0))).normalize()
       const foot = stem.clone()
@@ -383,7 +466,7 @@ export function createIvy(THREE: Three, scene: ThreeModule.Scene, arch: ThreeMod
   // The leaves shade the stone and each other. Their shadows stand still: the wind is too light to miss it.
   mesh.castShadow = true
   mesh.receiveShadow = true
-  scene.add(mesh)
+  parent.add(mesh)
 
   return {
     update: (deltaSeconds) => {

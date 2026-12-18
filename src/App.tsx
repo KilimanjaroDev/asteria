@@ -199,6 +199,7 @@ const translations = {
     pathOf: 'Path of the',
     homeTabs: 'Sections',
     inventoryTab: 'Inventory',
+    storage: 'Things that are not worn',
     shirt: 'Linen shirt',
     trousers: 'Trousers',
     playerTab: 'Player',
@@ -384,6 +385,7 @@ const translations = {
     pathOf: 'Шлях',
     homeTabs: 'Розділи',
     inventoryTab: 'Інвентар',
+    storage: 'Речі, які не вдягнені',
     shirt: 'Полотняна сорочка',
     trousers: 'Штани',
     playerTab: 'Герой',
@@ -486,6 +488,8 @@ function App() {
   const [showPlayerScreen, setShowPlayerScreen] = useState(false)
   /** The Inventory: the stone wardrobe over the main screen. */
   const [showInventory, setShowInventory] = useState(false)
+  /** The second window of the Inventory, with the things that are not worn. */
+  const [showStorage, setShowStorage] = useState(false)
   /** The clothes that are on. Every garment but the underwear is put on and taken off in the Inventory. */
   const [worn, setWorn] = useState<readonly GarmentId[]>([])
   const nichesRef = useRef<HTMLDivElement>(null)
@@ -771,6 +775,7 @@ function App() {
                   focus={showHomeScreen ? undefined : bodyPart}
                   resting={showHomeScreen && !showPlayerScreen}
                   wardrobeOpen={showInventory}
+                  storageOpen={showInventory && showStorage}
                   worn={worn}
                   garments={GARMENTS[selectedGender]}
                   nichesRef={nichesRef}
@@ -780,19 +785,38 @@ function App() {
               </div>
 
               {showInventory && (
-                <div ref={nichesRef} className="inventory" role="dialog" aria-modal="true" aria-label={text.inventoryTab}>
-                  {GARMENTS[selectedGender].map((garment) => (
+                <div ref={nichesRef} className="inventory" role="dialog" aria-modal="true" aria-label={showStorage ? text.storage : text.inventoryTab}>
+                  {/* The coloured windows in the gables: the red arrow leads back, the blue one on. */}
+                  {!showStorage && (
+                    <>
+                      <button
+                        type="button"
+                        className="window-button window-button--back"
+                        data-place="window-left"
+                        aria-label={text.back}
+                        onClick={() => setShowInventory(false)}
+                      />
+                      <button
+                        type="button"
+                        className="window-button window-button--on"
+                        data-place="window-right"
+                        aria-label={text.storage}
+                        onClick={() => setShowStorage(true)}
+                      />
+                    </>
+                  )}
+                  {(showStorage ? GARMENTS[selectedGender].filter((garment) => !worn.includes(garment)) : GARMENTS[selectedGender]).map((garment, index) => (
                     <button
-                      key={garment}
+                      key={`${garment}-${showStorage}`}
                       type="button"
                       className="niche"
-                      data-garment={garment}
+                      data-place={showStorage ? `cell-${index}` : garment}
                       aria-label={text[garment]}
                       aria-pressed={worn.includes(garment)}
                       onClick={() => setWorn((now) => (now.includes(garment) ? now.filter((other) => other !== garment) : [...now, garment]))}
                     />
                   ))}
-                  <BackButton label={text.back} onClick={() => setShowInventory(false)} />
+                  <BackButton label={text.back} onClick={() => (showStorage ? setShowStorage(false) : setShowInventory(false))} />
                 </div>
               )}
 
