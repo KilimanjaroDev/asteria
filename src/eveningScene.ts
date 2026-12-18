@@ -1,4 +1,5 @@
 import type * as ThreeModule from 'three'
+import { createIvy } from './ivy'
 import { createNightStars } from './nightStars'
 import { createTorch } from './torch'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -12,7 +13,7 @@ type Three = typeof ThreeModule
  */
 export type EveningScene = {
   /**
-   * Moves the stars and the torch on; without it they stand still. `closeUp`:
+   * Moves the stars, the torch and the wind in the ivy on; without it they stand still. `closeUp`:
    * how far the camera is from the full figure (0) to the face (1).
    */
   update: (deltaSeconds: number, camera: ThreeModule.PerspectiveCamera, closeUp: number) => void
@@ -207,6 +208,8 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene, arch?
     })
   }
 
+  const ivy = arch && keep(createIvy(THREE, scene, arch))
+
   // Soft shadow under the feet.
   const shadow = addPicture(
     paint(128, 128, (context) =>
@@ -244,6 +247,7 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene, arch?
     update: (deltaSeconds, camera, closeUp) => {
       stars.update(deltaSeconds, camera)
       torch?.update(deltaSeconds, camera, closeUp)
+      ivy?.update(deltaSeconds)
     },
     dispose: () => {
       for (const item of disposables) item.dispose()
