@@ -1821,8 +1821,9 @@
  * colours are in view together with the hair that they change.
  */
 .auth-card--hair .character-stage {
+  --stage-height: clamp(200px, 100svh - 568px, 480px);
   width: 100%;
-  height: clamp(200px, 100svh - 568px, 480px);
+  height: var(--stage-height);
   aspect-ratio: auto;
 }
 
@@ -1832,20 +1833,22 @@
   mask: linear-gradient(90deg, #000 13%, transparent 17% 83%, #000 87%);
 }
 
+/* The width is worked out from the height, 3:4 inside 14px of edges: Safari loses the portrait when the two have to find each other's size. */
 .auth-card--hair .look-portrait {
   inset: 4px 0 2px;
-  width: max-content;
-  height: calc(100% - 6px);
+  width: calc((var(--stage-height) - 20px) * 0.75 + 14px);
+  height: calc(var(--stage-height) - 6px);
   margin-inline: auto;
-  grid-template-rows: minmax(0, 1fr);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   padding: 5px;
   animation: none;
 }
 
 .auth-card--hair .character-portrait {
   position: relative;
-  width: auto;
+  width: 100%;
   height: 100%;
+  aspect-ratio: auto;
 }
 
 .auth-card--hair .character-name {
