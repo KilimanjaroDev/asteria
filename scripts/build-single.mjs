@@ -16,20 +16,12 @@ const TYPES = {
   '.woff2': 'font/woff2', '.txt': 'text/plain',
 }
 
-const testLogin = {
-  name: 'test-login',
-  enforce: 'pre',
-  transform(code, id) {
-    if (!id.replaceAll('\\', '/').endsWith('/src/App.tsx')) return
-    if (!code.includes('import.meta.env.DEV &&')) this.error('The test login was not found in App.tsx.')
-    return { code: code.replace('import.meta.env.DEV &&', 'true &&'), map: null }
-  },
-}
+// Turns on the test login in App.tsx.
+process.env.VITE_TEST_LOGIN = 'true'
 
 await build({
   root,
   logLevel: 'warn',
-  plugins: [testLogin],
   build: { outDir: builtDir, emptyOutDir: true, chunkSizeWarningLimit: Infinity, rolldownOptions: { output: { codeSplitting: false } } },
   experimental: {
     renderBuiltUrl: (file, { hostType }) => (hostType === 'js' ? { runtime: `window.__fileUrl(${JSON.stringify(`/${file}`)})` } : undefined),

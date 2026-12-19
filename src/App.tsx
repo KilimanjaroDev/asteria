@@ -580,7 +580,9 @@ function App() {
     const identity = String(formData.get('identity') ?? '').trim()
     const password = String(formData.get('password') ?? '')
 
-    if (import.meta.env.DEV && identity === 'admin' && password === '0000') {
+    // VITE_TEST_LOGIN opens the test login in a build too. It is no protection: the hosting must ask for a password.
+    const testLogin = import.meta.env.DEV || import.meta.env.VITE_TEST_LOGIN === 'true'
+    if (testLogin && identity === 'admin' && password === '0000') {
       setShowNameScreen(true)
       setNotice('')
       return
