@@ -21,6 +21,8 @@ export function keepOnCardOnly(texture: ThreeModule.Texture) {
   texture.onUpdate = () => {
     const picture: unknown = texture.image
     if (typeof ImageBitmap !== 'undefined' && picture instanceof ImageBitmap) picture.close()
+    // A compressed picture (KTX2) keeps its data here, one part for each size.
+    if ('isCompressedTexture' in texture) texture.mipmaps = []
   }
 }
 

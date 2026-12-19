@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { Mesh, SkinnedMesh } from 'three'
+import type { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import type { BodyAppearance, BodySliderId } from './bodyShape'
 import { createEveningScene, loadArch } from './eveningScene'
 import { CELLS_RATIO, loadStoneCells, type StoneCells } from './stoneCells'
@@ -429,6 +430,8 @@ export function CharacterPortrait3D({
 
     let disposed = false
     let cleanup = () => {}
+    /** Unpacks the pictures of the scene. Its helpers hold a good deal of memory, so it goes as soon as it can. */
+    let pictureLoader: KTX2Loader | undefined
 
     async function start(container: HTMLSpanElement) {
       const THREE = await import('three')
@@ -468,6 +471,12 @@ export function CharacterPortrait3D({
       }
 
       const loader = new GLTFLoader()
+      if (isFullBody) {
+        // The pictures of the scene stay compressed on the graphics card (scripts/compress-textures.mjs).
+        const { KTX2Loader } = await import('three/addons/loaders/KTX2Loader.js')
+        pictureLoader = new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}models/basis/`).setWorkerLimit(2).detectSupport(renderer)
+        loader.setKTX2Loader(pictureLoader)
+      }
       const [gltf, arch] = await Promise.all([loader.loadAsync(modelUrl), isFullBody ? loadArch(loader) : undefined])
       if (disposed) {
         renderer.dispose()
@@ -511,7 +520,9 @@ export function CharacterPortrait3D({
       function askForWardrobe() {
         if (wardrobeAsked || !restingRef.current) return
         wardrobeAsked = true
+        // The wardrobe is the last model with such pictures.
         loadStoneWardrobe(THREE, loader)
+          .finally(() => pictureLoader?.dispose())
           .then(async (loaded) => {
             await prepare(loaded)
             if (disposed) return loaded.dispose()
@@ -1304,6 +1315,7 @@ export function CharacterPortrait3D({
     return () => {
       disposed = true
       cleanup()
+      pictureLoader?.dispose()
       setIsReady(false)
     }
   }, [modelUrl, partnerSide, framing, stoneRef, nichesRef, restarts])
