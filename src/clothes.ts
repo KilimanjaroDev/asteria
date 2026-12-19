@@ -54,7 +54,9 @@ export type Clothes = {
   /** Puts on exactly these; each is loaded when first worn or shown. */
   wear: (ids: readonly GarmentId[]) => Promise<void>
   /** Follows a new shape of the body. */
-  applyShape: (morphs: Record<string, number>) => void
+  applyShape: (morphs: Record<string, number>, sway?: number) => void
+  /** For each garment that is on: makes it ready to sway to this shape, and returns its points there. */
+  prepareSway: (morphs: Record<string, number>) => { mesh: ThreeModule.SkinnedMesh; prepare: () => Float32Array | undefined }[]
   /** The clothes that are on: what the arms must keep clear of. */
   worn: () => ThreeModule.SkinnedMesh[]
   /** A still copy of a garment for the wardrobe, in metres, its middle at the origin. */
@@ -131,7 +133,11 @@ export function createClothes(
     mesh.geometry.setAttribute('restPoint', mesh.geometry.attributes.position.clone())
     const names = Object.keys(mesh.morphTargetDictionary ?? {})
     const shapeCloth = createShaper(THREE, [mesh], [], mesh)
-    const applyShape: typeof shapeCloth = (morphs) => shapeCloth({ ...morphs, ...bellyMorphs(names, morphs) })
+    const withBelly = (morphs: Record<string, number>) => ({ ...morphs, ...bellyMorphs(names, morphs) })
+    const applyShape: typeof shapeCloth = Object.assign(
+      (morphs: Record<string, number>, sway?: number) => shapeCloth(withBelly(morphs), sway),
+      { prepareSway: (morphs: Record<string, number>) => shapeCloth.prepareSway(withBelly(morphs)) },
+    )
     const inverses = mesh.skeleton.boneInverses
     mesh.visible = false
     mesh.frustumCulled = false
@@ -191,10 +197,11 @@ export function createClothes(
       underShirt.value = Number(ids.includes('shirt'))
       underwear.hide(ids.includes('trousers'), ids.includes('shirt') ? UNDERWEAR_UNDER_SHIRT : undefined)
     },
-    applyShape(morphs) {
+    applyShape(morphs, sway) {
       shape = morphs
-      for (const garment of on) garment.applyShape(morphs)
+      for (const garment of on) garment.applyShape(morphs, sway)
     },
+    prepareSway: (morphs) => on.map(({ mesh, applyShape }) => ({ mesh, prepare: () => applyShape.prepareSway(morphs) })),
     worn: () => on.map(({ mesh }) => mesh),
     still: async (id) => (await get(id)).still,
   }

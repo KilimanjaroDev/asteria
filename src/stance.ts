@@ -15,6 +15,10 @@ type Bone = ThreeModule.Object3D
 export type Stance = {
   /** Reads how wide the body is, with the clothes it wears. Call whenever either changes. */
   measure: (clothes?: readonly ThreeModule.SkinnedMesh[]) => void
+  /** Reads the width in one shape of a sway too, from the points of the meshes there. Call while the body rests, after `measure`. */
+  prepareSway: (clothes: readonly ThreeModule.SkinnedMesh[], places: ReadonlyMap<ThreeModule.SkinnedMesh, ArrayLike<number>>) => void
+  /** Mixes the two widths instead of measuring: 0 at rest, 1 in the shape of `prepareSway`. */
+  sway: (amount: number) => void
   update: (deltaSeconds: number) => void
   /**
    * Poses the bones on top of the running clip. `closeUp` (0 to 1) calms the
@@ -268,8 +272,11 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
     for (let slice = Math.ceil(from); slice <= to; slice += 1) width = Math.max(width, widths[slice])
     return width
   }
-  function measure(clothes: readonly ThreeModule.SkinnedMesh[] = []) {
-    const layers = [body, ...clothes].map(layerOf)
+  function measure(clothes: readonly ThreeModule.SkinnedMesh[] = [], places?: ReadonlyMap<ThreeModule.SkinnedMesh, ArrayLike<number>>) {
+    const layers = [body, ...clothes].map((mesh) => {
+      const place = places?.get(mesh)
+      return place ? { ...layerOf(mesh), place: () => place } : layerOf(mesh)
+    })
     widths.fill(0)
     for (const { place: placeNow, trunk } of layers) {
       const place = placeNow()
@@ -318,6 +325,23 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
           }
         }
       }
+    }
+  }
+  const swaying = [widths, hipOut].map((now) => ({ now, resting: now.slice(), change: now.slice() }))
+  function prepareSway(...[clothes, places]: Parameters<Stance['prepareSway']>) {
+    const depths = sideDepths.slice()
+    for (const { now, resting } of swaying) resting.set(now)
+    measure(clothes, places)
+    for (const { now, resting, change } of swaying) {
+      // Where the body is in only one of the two shapes there is nothing to mix.
+      for (let i = 0; i < now.length; i += 1) change[i] = now[i] > 0 && resting[i] > 0 ? now[i] - resting[i] : 0
+      now.set(resting)
+    }
+    sideDepths.set(depths)
+  }
+  function sway(amount: number) {
+    for (const { now, resting, change } of swaying) {
+      for (let i = 0; i < now.length; i += 1) now[i] = resting[i] + change[i] * amount
     }
   }
   /** Metres from the middle to the side of the hip at a height and depth. */
@@ -540,7 +564,9 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
   const kneesMiddle = new THREE.Vector3()
 
   return {
-    measure,
+    measure: (clothes) => measure(clothes),
+    prepareSway,
+    sway,
     hipsMiddle,
     kneesMiddle,
     update(deltaSeconds) {

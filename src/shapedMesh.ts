@@ -108,15 +108,18 @@ export function createShaper(
     }
   }
 
-  return function applyShape(strengths: Record<string, number>) {
+  /** `sway`: how far the body is on its way to the shape of `prepareSway`, if it only sways. */
+  function applyShape(strengths: Record<string, number>, sway?: number) {
     for (const { keys, settled, settledKeys, last, rest, live, updateNormals } of shaped) {
       if (keys.size === 0) continue
       const positions = live.array as Float32Array
       const moving: string[] = []
       let isSettled = true
+      let hasChanged = false
       for (const name of keys.keys()) {
         const strength = strengths[name] ?? 0
         const kept = settledKeys.get(name)
+        if (strength !== last.get(name)) hasChanged = true
         if (strength === last.get(name) && (kept !== undefined || strength === 0)) {
           if (kept !== undefined && kept !== strength) isSettled = false
         } else {
@@ -125,6 +128,7 @@ export function createShaper(
         }
         last.set(name, strength)
       }
+      if (!hasChanged) continue
       if (!isSettled || moving.length > MOVING_KEYS) {
         settled.set(rest)
         settledKeys.clear()
@@ -142,9 +146,28 @@ export function createShaper(
         if (key && strength !== 0 && !settledKeys.has(name)) add(positions, key, strength)
       }
       live.needsUpdate = true
-      updateNormals?.(positions)
+      if (sway === undefined) updateNormals?.full(positions)
+      else updateNormals?.sway(sway)
     }
   }
+
+  /**
+   * Working out the normals is most of the cost of a shape. So while the body rests, they are worked out for
+   * one shape of its sway too, and all the others are mixed from the two. Returns the skin in that shape.
+   */
+  function prepareSway(strengths: Record<string, number>) {
+    const skin = shaped.find(({ updateNormals }) => updateNormals)
+    if (!skin) return undefined
+    const positions = skin.rest.slice()
+    for (const [name, key] of skin.keys) {
+      const strength = strengths[name] ?? 0
+      if (strength !== 0) add(positions, key, strength)
+    }
+    skin.updateNormals?.prepareSway(positions)
+    return positions
+  }
+
+  return Object.assign(applyShape, { prepareSway })
 }
 
 /**
@@ -211,7 +234,7 @@ function createNormals(THREE: ThreeModule, geometry: Three.BufferGeometry, rest:
   live.setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('normal', live)
 
-  return (positions: ArrayLike<number>) => {
+  function workOut(positions: ArrayLike<number>, normals: Float32Array) {
     surfaceNormals(positions, surface)
     for (let vertex = 0; vertex < count; vertex++) {
       const to = vertex * 3
@@ -224,6 +247,27 @@ function createNormals(THREE: ThreeModule, geometry: Three.BufferGeometry, rest:
       normals[to + 1] = y / length
       normals[to + 2] = z / length
     }
-    live.needsUpdate = true
+  }
+
+  let resting: Float32Array | undefined
+  let change: Float32Array | undefined
+  return {
+    full(positions: ArrayLike<number>) {
+      workOut(positions, normals)
+      live.needsUpdate = true
+    },
+    /** Call while the mesh rests. */
+    prepareSway(positions: ArrayLike<number>) {
+      resting = normals.slice()
+      change ??= new Float32Array(normals.length)
+      workOut(positions, change)
+      for (let i = 0; i < change.length; i++) change[i] -= resting[i]
+    },
+    /** The shader brings them to their full length. */
+    sway(amount: number) {
+      if (!resting || !change) return
+      for (let i = 0; i < normals.length; i++) normals[i] = resting[i] + change[i] * amount
+      live.needsUpdate = true
+    },
   }
 }

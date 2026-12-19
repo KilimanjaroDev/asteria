@@ -9,6 +9,23 @@ const SWING = 0.22
 /** Longest step of the simulation, in seconds. */
 const STEP = 1 / 120
 
+/** What a push does to a heavy body: the speed it gives to each shape key. */
+const PUSH = { body_sag: 4.5, body_fat: -0.9 }
+/** How far `swayed` moves the body_sag key: about as far as a lively turn does. */
+export const SWAY_PROBE = 0.15
+
+/**
+ * The shape in the middle of a sway. The keys of a push swing in step, so every shape of a sway lies on the
+ * straight line from the resting shape through this one.
+ */
+export function swayed(morphs: Record<string, number>): Record<string, number> {
+  return {
+    ...morphs,
+    body_sag: (morphs.body_sag ?? 0) + SWAY_PROBE,
+    body_fat: (morphs.body_fat ?? 0) + (SWAY_PROBE * PUSH.body_fat) / PUSH.body_sag,
+  }
+}
+
 type Spring = { value: number; speed: number }
 
 /**
@@ -23,6 +40,8 @@ export function createWobble() {
   let source: Record<string, number> | undefined
   let shown: Record<string, number> = {}
   let moving = false
+  /** The body was at rest when it was pushed, and its sliders have not moved since. */
+  let swaying = false
 
   function heaviness() {
     return Math.min(Math.max(source?.body_fat ?? 0, 0), 1)
@@ -38,8 +57,8 @@ export function createWobble() {
         const spring = springs.get(name)
         if (spring) spring.speed += speed * strength * heavy
       }
-      push('body_sag', 4.5)
-      push('body_fat', -0.9)
+      for (const [name, speed] of Object.entries(PUSH)) push(name, speed)
+      if (!moving) swaying = true
       moving = true
     },
 
@@ -58,6 +77,7 @@ export function createWobble() {
         squash.value = 0
         squash.speed = 0
         moving = false
+        swaying = false
         shown = wanted
         return shown
       }
@@ -65,6 +85,7 @@ export function createWobble() {
       if (hasChanged) {
         source = wanted
         moving = true
+        swaying = false
       }
       if (!moving) return shown
 
@@ -102,5 +123,11 @@ export function createWobble() {
     },
 
     squash: () => squash.value,
+    isMoving: () => moving,
+    /** Where a sway is: 0 at rest, 1 at the shape of `swayed`. Undefined while the sliders move the body. */
+    sway() {
+      const sag = springs.get('body_sag')
+      return swaying && sag ? (sag.value - (source?.body_sag ?? 0)) / SWAY_PROBE : undefined
+    },
   }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import type { Mesh } from 'three'
+import type { Mesh, SkinnedMesh } from 'three'
 import type { BodyAppearance, BodySliderId } from './bodyShape'
 import { createEveningScene, loadArch } from './eveningScene'
 import { CELLS_RATIO, loadStoneCells, type StoneCells } from './stoneCells'
@@ -9,7 +9,7 @@ import { createLegPress } from './legPress'
 import { createStance } from './stance'
 import { createUnderwear } from './underwear'
 import { createClothes, type GarmentId } from './clothes'
-import { createWobble } from './wobble'
+import { createWobble, swayed } from './wobble'
 import { warmUp, type Warmable } from './warmUp'
 
 type ScreenSide = 'left' | 'right'
@@ -665,6 +665,8 @@ export function CharacterPortrait3D({
       /** The arms have not seen the present shape yet, and whether they were shown one in the last frame. */
       let isMeasureDue = false
       let wasMeasured = false
+      /** What is left to make ready before the body can sway cheaply, one step for a frame; undefined: all of it. */
+      let swaySteps: (() => void)[] | undefined
       /** Frames since the shadow on the stones was worked out. */
       let shadowAge = 0
       const wobble = createWobble()
@@ -975,6 +977,23 @@ export function CharacterPortrait3D({
         stance?.update(deltaSeconds)
       }
 
+      /** The steps that make the resting body ready to sway: the skin, each garment, then the room for the arms. */
+      function planSway(resting: BodyAppearance['morphs']) {
+        const aside = swayed(resting)
+        const places = new Map<SkinnedMesh, ArrayLike<number>>()
+        const meshes = [
+          { mesh: body as SkinnedMesh, prepare: () => applyShape.prepareSway(aside) },
+          ...(clothes?.prepareSway(aside) ?? []),
+        ]
+        return [
+          ...meshes.map(({ mesh, prepare }) => () => {
+            const place = prepare()
+            if (place) places.set(mesh, place)
+          }),
+          () => stance?.prepareSway(clothes?.worn() ?? [], places),
+        ]
+      }
+
       /**
        * Draws one frame with the blink laid over the animated shape keys, then
        * takes the blink off again. Outside this call the body's shape keys
@@ -988,13 +1007,23 @@ export function CharacterPortrait3D({
         const wanted = prefersReducedMotion ? looks?.morphs : (shownMorphs ?? looks?.morphs)
         if (wanted && wanted !== shape) {
           shape = wanted
-          applyShape(shape)
+          const sway = swaySteps?.length === 0 ? wobble.sway() : undefined
+          applyShape(shape, sway)
           wornHair.applyShape?.(shape)
           underwear?.fit(!prefersReducedMotion)
-          clothes?.applyShape(shape)
-          isMeasureDue = true
+          clothes?.applyShape(shape, sway)
+          if (sway === undefined) {
+            isMeasureDue = true
+            swaySteps = undefined
+          } else {
+            stance?.sway(sway)
+          }
         } else {
           underwear?.settle()
+          if (shape?.body_fat && stance && !prefersReducedMotion && !isMeasureDue && !wobble.isMoving()) {
+            swaySteps ??= planSway(shape)
+            swaySteps.shift()?.()
+          }
         }
         // While the body wobbles, every other frame is enough for the arms.
         if (isMeasureDue && (prefersReducedMotion || !wasMeasured)) {
@@ -1108,6 +1137,7 @@ export function CharacterPortrait3D({
         }
         if (disposed) return
         stance?.measure(clothes.worn())
+        swaySteps = undefined
         // The figure behind the wardrobe is dressed too, and its arms need a moment to settle.
         backdropKept = false
         backdropWait = DRESSING_SECONDS
