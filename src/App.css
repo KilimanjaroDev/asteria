@@ -1244,7 +1244,8 @@
   opacity: 1;
 }
 
-.goal-option:hover {
+/* Not on the chosen card: a "transform: none" beside its scale makes the build drop the scale. */
+.goal-option:not(:has(input:checked)):hover {
   transform: translateY(-2px);
 }
 
@@ -1275,7 +1276,6 @@
 .goal-options .goal-option:has(input:checked) {
   z-index: 1;
   scale: 1.28;
-  transform: none;
 }
 
 /* Grow mostly inwards, so the card stays on the screen and off the button. */
