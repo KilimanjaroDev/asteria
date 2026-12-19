@@ -665,6 +665,8 @@ export function CharacterPortrait3D({
       /** The arms have not seen the present shape yet, and whether they were shown one in the last frame. */
       let isMeasureDue = false
       let wasMeasured = false
+      /** Frames since the shadow on the stones was worked out. */
+      let shadowAge = 0
       const wobble = createWobble()
       let shownMorphs: BodyAppearance['morphs'] | undefined
       if (!body.morphTargetDictionary || !body.morphTargetInfluences) throw new Error('Body mesh has no shape keys')
@@ -1001,6 +1003,13 @@ export function CharacterPortrait3D({
           wasMeasured = true
         } else {
           wasMeasured = false
+        }
+        // The shadow draws the whole figure once more, so it follows in every other frame, and not in those that
+        // work out the arms. With reduced motion each drawing is the last one for a while.
+        shadowAge += 1
+        if (prefersReducedMotion || shadowAge > 2 || (shadowAge === 2 && !wasMeasured)) {
+          evening?.refreshShadow()
+          shadowAge = 0
         }
 
         // The portrait camera is fixed to the head, so only the full view scales.

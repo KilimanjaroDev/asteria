@@ -18,6 +18,8 @@ export type EveningScene = {
    * how far the camera is from the full figure (0) to the face (1).
    */
   update: (deltaSeconds: number, camera: ThreeModule.PerspectiveCamera, closeUp: number) => void
+  /** Has the shadow on the stones worked out anew in the next drawing; otherwise it stays as it was. */
+  refreshShadow: () => void
   dispose: () => void
 }
 
@@ -236,6 +238,8 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene, arch?
   keyLight.shadow.radius = 2
   keyLight.shadow.bias = -0.0005
   keyLight.shadow.normalBias = 0.02
+  keyLight.shadow.autoUpdate = false
+  keyLight.shadow.needsUpdate = true
   keyLight.target.position.set(0, 1.2, 0)
   keyLight.position.add(keyLight.target.position)
   scene.add(keyLight.target)
@@ -250,6 +254,9 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene, arch?
       stars.update(deltaSeconds, camera)
       torch?.update(deltaSeconds, camera, closeUp)
       ivy?.update(deltaSeconds)
+    },
+    refreshShadow: () => {
+      keyLight.shadow.needsUpdate = true
     },
     dispose: () => {
       for (const item of disposables) item.dispose()

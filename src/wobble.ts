@@ -61,7 +61,8 @@ export function createWobble() {
         shown = wanted
         return shown
       }
-      if (source !== wanted) {
+      let hasChanged = source !== wanted
+      if (hasChanged) {
         source = wanted
         moving = true
       }
@@ -83,7 +84,7 @@ export function createWobble() {
           spring.speed = 0
         }
       }
-      shown = { ...wanted }
+      const next = { ...wanted }
       for (const [name, spring] of springs) {
         settle(spring, wanted[name] ?? 0)
         const within = Math.min(Math.max(spring.value, -SWING), 1 + SWING)
@@ -91,9 +92,12 @@ export function createWobble() {
           spring.value = within
           spring.speed = 0
         }
-        shown[name] = spring.value
+        next[name] = spring.value
+        if (spring.value !== shown[name]) hasChanged = true
       }
       settle(squash, 0)
+      // A slim body only stretches as a whole: its shape stays, and working it out again would cost a phone dearly.
+      if (hasChanged) shown = next
       return shown
     },
 
