@@ -15,13 +15,14 @@ export type GarmentId = (typeof GARMENT_IDS)[number]
 
 /** The clothes there are for each character so far. */
 export const GARMENTS: Record<'woman' | 'man', readonly GarmentId[]> = {
-  woman: [],
+  woman: ['trousers'],
   man: GARMENT_IDS,
 }
 
-const garmentUrl = (id: GarmentId) => `${import.meta.env.BASE_URL}models/clothes/male-${id}.glb`
+const garmentUrl = (wearer: 'woman' | 'man', id: GarmentId) =>
+  `${import.meta.env.BASE_URL}models/clothes/${wearer === 'woman' ? 'female' : 'male'}-${id}.glb`
 
-/** Rest height (metres) above which the shirt hangs over the trousers: there they are not drawn. */
+/** Rest height (metres, on the man) above which the shirt hangs over the trousers: there they are not drawn. */
 const UNDER_SHIRT = 0.78
 /** The same for the underwear. */
 const UNDERWEAR_UNDER_SHIRT = 0.79
@@ -76,6 +77,7 @@ export function createClothes(
   loader: GLTFLoader,
   model: ThreeModule.Object3D,
   body: ThreeModule.SkinnedMesh,
+  wearer: 'woman' | 'man',
   underwear: Underwear,
   legPress: LegPress | undefined,
   /** Runs `bake` while the figure lets its arms hang. */
@@ -115,7 +117,7 @@ export function createClothes(
   }
 
   async function load(id: GarmentId): Promise<Garment> {
-    const { scene: file } = await loader.loadAsync(garmentUrl(id))
+    const { scene: file } = await loader.loadAsync(garmentUrl(wearer, id))
     let found: ThreeModule.SkinnedMesh | undefined
     file.traverse((object) => {
       if (object instanceof THREE.SkinnedMesh) found = object

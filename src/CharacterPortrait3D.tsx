@@ -722,7 +722,7 @@ export function CharacterPortrait3D({
       const underwear = body instanceof THREE.SkinnedMesh ? createUnderwear(THREE, body, skin, isWoman ? 'woman' : 'man', legPress) : undefined
       const clothes =
         stance && underwear && body instanceof THREE.SkinnedMesh
-          ? createClothes(THREE, loader, model, body, underwear, legPress, (bake) => {
+          ? createClothes(THREE, loader, model, body, isWoman ? 'woman' : 'man', underwear, legPress, (bake) => {
               spreadArms(ARMS_DOWN)
               bake()
               for (const { bone, animated } of arms) bone.quaternion.copy(animated)

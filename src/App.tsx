@@ -623,6 +623,8 @@ function App() {
   function handleGenderSelect(gender: Gender) {
     startBackgroundMusic()
     setSelectedGender(gender)
+    // Not every garment is there for both.
+    setWorn((now) => now.filter((garment) => GARMENTS[gender].includes(garment)))
     setNotice(text.characterSelected.replace('{gender}', text[gender]))
   }
 

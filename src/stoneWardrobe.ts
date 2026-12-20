@@ -340,7 +340,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
         stored.visible = !worn.includes(id)
       }
       // What is not worn fills the cells from the first one on; the page lists it the same way.
-      GARMENT_IDS.filter((id) => !worn.includes(id)).forEach((id, index) => {
+      GARMENT_IDS.filter((id) => hung.has(id) && !worn.includes(id)).forEach((id, index) => {
         const stored = hung.get(id)?.stored
         if (stored) fitInto(stored, cellBox(index))
       })
