@@ -102,6 +102,17 @@ function heavyMorphs(weight: number) {
   return { body_weightUp: stage(0, 0.4), body_fat: stage(0.25, 1), body_sag: stage(0.5, 1) }
 }
 
+/**
+ * How clearly the lines between the muscles show, 0 to 1. An ordinary body has a trace of them, or it looks like
+ * a doll; fat covers them, and a thin body shows a little more.
+ */
+export function muscleRelief(morphs: Record<string, number>) {
+  const of = (name: string) => morphs[`body_${name}`] ?? 0
+  const strength = 0.22 + 0.78 * of('muscleUp') - 0.2 * of('muscleDown')
+  const lean = 1 + 0.15 * of('weightDown') - 0.6 * of('weightUp') - 1.5 * of('fat')
+  return Math.min(Math.max(strength, 0) * Math.max(lean, 0), 1)
+}
+
 /** What the 3D view needs to draw a body. */
 export type BodyAppearance = {
   skinColor: string
@@ -137,6 +148,8 @@ export function bodyAppearance(
   }
   const heavy = heavyMorphs(values.weight)
   Object.assign(morphs, heavy)
+  // Fat and muscle both swell the limbs; together at full strength they would be too much.
+  morphs.body_muscleUp *= 1 - 0.45 * heavy.body_fat
   const hairColor = HAIR_COLORS.find((hair) => hair.id === hairColorId)?.color ?? null
   const brows = HAIR_COLORS.find((hair) => hair.id === browColorId)
   const browColor = brows ? (brows.color ?? brows.swatch) : hairColor

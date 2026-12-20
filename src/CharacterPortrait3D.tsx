@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { Mesh, SkinnedMesh } from 'three'
 import type { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
-import type { BodyAppearance, BodySliderId } from './bodyShape'
+import { muscleRelief, type BodyAppearance, type BodySliderId } from './bodyShape'
 import { createEveningScene, loadArch } from './eveningScene'
 import { CELLS_RATIO, loadStoneCells, type StoneCells } from './stoneCells'
 import { loadStoneWardrobe, type StoneWardrobe, type WardrobePlace } from './stoneWardrobe'
@@ -736,6 +736,41 @@ export function CharacterPortrait3D({
       }
       let skinColor = SKIN_COLOR
 
+      // The lines between the muscles are a picture: the slope in red and green, the shade of the grooves in blue.
+      // Only the whole figure has them; a portrait shows little more than the face.
+      const cutSkin = skin.onBeforeCompile
+      skin.onBeforeCompile = (shader, shaderRenderer) => {
+        cutSkin.call(skin, shader, shaderRenderer)
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <normal_fragment_maps>',
+          `#ifdef USE_NORMALMAP_TANGENTSPACE
+            vec3 relief = texture2D(normalMap, vNormalMapUv).xyz;
+            vec2 slope = relief.xy * 2.0 - 1.0;
+            normal = normalize(tbn * vec3(slope * normalScale, sqrt(max(1.0 - dot(slope, slope), 0.05))));
+            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.3, 0.26), (1.0 - relief.z) * normalScale.x);
+          #endif`,
+        )
+      }
+      async function loadRelief() {
+        if (!isFullBody) return
+        try {
+          const picture = await new THREE.TextureLoader().loadAsync(
+            `${import.meta.env.BASE_URL}models/characters/relief-${isWoman ? 'female' : 'male'}.webp`,
+          )
+          // Laid out as in the model's file, where the picture starts at the top.
+          picture.flipY = false
+          picture.anisotropy = 4
+          skin.normalMap = picture
+          skin.needsUpdate = true
+        } catch (error) {
+          console.warn('The relief of the muscles could not be loaded.', error)
+        }
+      }
+      function showRelief(morphs: BodyAppearance['morphs']) {
+        const amount = muscleRelief(morphs)
+        skin.normalScale.set(amount, -amount)
+      }
+
       // Hair cards overlap, so sorted alpha blending flickers. Cut them out
       // with an alpha test and write depth instead.
       function cutOutHair(root: InstanceType<typeof THREE.Object3D>) {
@@ -1037,6 +1072,7 @@ export function CharacterPortrait3D({
           applyShape(shape, sway)
           wornHair.applyShape?.(shape)
           underwear?.fit(!prefersReducedMotion)
+          showRelief(shape)
           clothes?.applyShape(shape, sway)
           if (sway === undefined) {
             isMeasureDue = true
@@ -1212,7 +1248,7 @@ export function CharacterPortrait3D({
       wearHairRef.current = () => void wearHair()
       wearClothesRef.current = () => void wearClothes()
       // The chosen hair is on before the figure is first shown.
-      await Promise.all([wearHair(), wearClothes()])
+      await Promise.all([wearHair(), wearClothes(), loadRelief()])
       await warmUp(THREE, renderer, scene, camera, () => 0, () => disposed)
       if (disposed) {
         renderer.dispose()
