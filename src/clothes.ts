@@ -23,7 +23,9 @@ const garmentUrl = (wearer: 'woman' | 'man', id: GarmentId) =>
   `${import.meta.env.BASE_URL}models/clothes/${wearer === 'woman' ? 'female' : 'male'}-${id}.glb`
 
 /** Rest height (metres, on the man) above which the shirt hangs over the trousers: there they are not drawn. */
-const UNDER_SHIRT = 0.78
+const UNDER_SHIRT = 0.75
+/** How much higher that is on the fattest man, whose shirt hangs further out and whose trousers show under it. */
+const UNDER_SHIRT_RISE = 0.035
 /** The same for the underwear. */
 const UNDERWEAR_UNDER_SHIRT = 0.79
 
@@ -85,7 +87,11 @@ export function createClothes(
 ): Clothes {
   const covered = new THREE.BufferAttribute(new Float32Array(body.geometry.attributes.position.count), 1)
   body.geometry.setAttribute('covered', covered)
-  const underShirt = { value: 0 }
+  /** The height above which the trousers are hidden: out of reach without a shirt. */
+  const underShirt = { value: 10 }
+  function hideUnderShirt() {
+    underShirt.value = wanted.includes('shirt') ? UNDER_SHIRT + UNDER_SHIRT_RISE * (shape?.body_fat ?? 0) : 10
+  }
   const garments = new Map<GarmentId, Promise<Garment>>()
   let on: Garment[] = []
   let shape: Record<string, number> | undefined
@@ -159,10 +165,11 @@ export function createClothes(
         shader.uniforms.underShirt = underShirt
         shader.fragmentShader = `uniform float underShirt;\nvarying vec3 vRestPoint;\n${shader.fragmentShader.replace(
           '#include <color_fragment>',
-          `#include <color_fragment>\nif (underShirt > 0.5 && vRestPoint.y > ${UNDER_SHIRT.toFixed(3)}) discard;`,
+          `#include <color_fragment>\nif (vRestPoint.y > underShirt) discard;`,
         )}`
       }
-      legPress?.patch(shader)
+      // The shirt hangs free over the thighs.
+      if (id !== 'shirt') legPress?.patch(shader)
     }
     material.customProgramCacheKey = () => `garment-${id}-${Boolean(legPress)}`
     return { mesh, applyShape, covers, still }
@@ -196,11 +203,12 @@ export function createClothes(
         })
       }
       covered.needsUpdate = true
-      underShirt.value = Number(ids.includes('shirt'))
+      hideUnderShirt()
       underwear.hide(ids.includes('trousers'), ids.includes('shirt') ? UNDERWEAR_UNDER_SHIRT : undefined)
     },
     applyShape(morphs, sway) {
       shape = morphs
+      hideUnderShirt()
       for (const garment of on) garment.applyShape(morphs, sway)
     },
     prepareSway: (morphs) => on.map(({ mesh, applyShape }) => ({ mesh, prepare: () => applyShape.prepareSway(morphs) })),
