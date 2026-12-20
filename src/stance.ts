@@ -11,6 +11,10 @@ type Bone = ThreeModule.Object3D
  * The pose is worked out from the figure's present shape, not recorded: the
  * feet stay where they are, the legs reach for them, and the arms hang beside
  * the body, or rest on it, however wide it is.
+ *
+ * Muscles change the bearing: a strong figure stands firmly on both legs, with
+ * the chest up, the shoulders back, the arms held wider and the hands half
+ * closed, and it may put both hands on its hips.
  */
 export type Stance = {
   /** Reads how wide the body is, with the clothes it wears. Call whenever either changes. */
@@ -22,10 +26,10 @@ export type Stance = {
   update: (deltaSeconds: number) => void
   /**
    * Poses the bones on top of the running clip. `closeUp` (0 to 1) calms the
-   * sway, so the face stays in view. `fat` (0 to 1) widens the stance. Returns
-   * how far the body was raised, in the model's metres.
+   * sway, so the face stays in view. `fat` (0 to 1) widens the stance, and
+   * `strength` (0 to 1) makes the bearing proud. Returns how far the body was raised, in the model's metres.
    */
-  apply: (closeUp: number, fat: number) => number
+  apply: (closeUp: number, fat: number, strength: number) => number
   /** The middle between the hip joints and between the knees, as last posed. */
   hipsMiddle: ThreeModule.Vector3
   kneesMiddle: ThreeModule.Vector3
@@ -53,6 +57,24 @@ const LEG_REACH = 0.997
 /** Metres the free foot stands in front of the other. */
 const FOOT_STEP = 0.035
 const TOES_OUT = 0.1
+
+/** The bearing of the strongest body: metres each foot stands further out, radians the toes turn out more. */
+const PROUD_SPREAD = 0.05
+const PROUD_TOES = 0.14
+/** Share of the shifting from leg to leg that is left. */
+const PROUD_LEAN = 0.35
+/** Radians the parts of the back bend forward, from the hips up: the chest rises. The neck brings the head level. */
+const PROUD_BACK = [0.03, -0.06, -0.085] as const
+const PROUD_NECK = 0.085
+/** Radians the shoulders go back and down. */
+const PROUD_SHOULDERS_BACK = 0.16
+const PROUD_SHOULDERS_DOWN = 0.03
+/** Metres the elbows stand further out, and radians the finger joints close more. */
+const PROUD_ELBOWS = 0.03
+const PROUD_CURL = 0.5
+/** From this strength on both hands may go to the hips together. */
+const PROUD_HANDS = 0.5
+const BOTH_HANDS_CHANCE = 0.6
 
 /** Metres from the skin to the middle of the wrist, the knuckles and the fingers of a hand resting on it. */
 const WRIST_CLEARANCE = 0.034
@@ -177,7 +199,8 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
       'middle_01',
       'pinky_01',
     ].map((name) => find(`${name}_${suffix}`))
-    if (!upperarm || !lowerarm || !hand || !index || !middle || !pinky) return []
+    const shoulder = find(`clavicle_${suffix}`)
+    if (!shoulder || !upperarm || !lowerarm || !hand || !index || !middle || !pinky) return []
     const fingers = middle.position.clone().normalize()
     const palm = fingers.clone().cross(index.position.clone().sub(pinky.position)).normalize().multiplyScalar(side)
     const joints = Object.entries(FINGER_CURL).flatMap(([finger, curl]) =>
@@ -192,6 +215,7 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
     return [
       {
         side,
+        shoulder,
         upperarm,
         lowerarm,
         hand,
@@ -362,7 +386,7 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
     ...(spine as Bone[]),
     neck,
     ...legs.flatMap(({ thigh, calf, foot }) => [thigh, calf, foot]),
-    ...arms.flatMap(({ upperarm, lowerarm, hand, joints, digits }) => [upperarm, lowerarm, hand, ...joints.map(({ bone }) => bone), ...digits[0]]),
+    ...arms.flatMap(({ shoulder, upperarm, lowerarm, hand, joints, digits }) => [shoulder, upperarm, lowerarm, hand, ...joints.map(({ bone }) => bone), ...digits[0]]),
   ].map((bone) => ({ bone, turn: bone.quaternion.clone(), place: bone.position.clone() }))
 
   /** Which leg carries the weight: the left one (1) or the right one (-1). */
@@ -371,6 +395,7 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
   let time = 0
   let changeAt = between(FIRST_CHANGE)
   let changes = 0
+  let proud = 0
 
   function change() {
     changeAt = time + between(CHANGE_GAP)
@@ -382,7 +407,9 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
     const shifts = !raise || Math.random() < 0.6
     if (shifts) startTween(weight, -weight.to)
     // The hand goes to the hip that stands out.
-    if (raise) startTween((arms.find((arm) => arm.side === weight.to) ?? arms[0]).onHip, 1)
+    if (!raise) return
+    const both = proud > PROUD_HANDS && Math.random() < BOTH_HANDS_CHANCE
+    for (const arm of arms) if (both || arm.side === weight.to) startTween(arm.onHip, 1)
   }
 
   const turnAbout = (x: number, y: number, z: number, angle: number) =>
@@ -461,7 +488,7 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
     const shoulder = placeOf(upperarm)
     const sway = 0.012 * Math.sin(time * 1.1 + side)
     const shoulderX = shoulder.x * side
-    const elbowRoom = widthBetween(shoulder.y - upper - 0.03, shoulder.y - upper * 0.75) + hipX * side + lerp(0.048, 0.085, fat)
+    const elbowRoom = widthBetween(shoulder.y - upper - 0.03, shoulder.y - upper * 0.75) + hipX * side + lerp(0.048, 0.085, fat) + PROUD_ELBOWS * proud
     const out = clamp(Math.asin(clamp((elbowRoom - shoulderX) / upper, 0, 0.8)), 0.1, 0.9) + sway
     const elbowX = shoulderX + Math.sin(out) * upper
     const wristY = shoulder.y - upper - lower
@@ -477,7 +504,7 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
         new THREE.Vector3(-side, 0, -0.35),
       )
     }
-    for (const { bone, curl } of arm.joints) bone.quaternion.multiply(turnAbout(1, 0, 0, curl))
+    for (const { bone, curl } of arm.joints) bone.quaternion.multiply(turnAbout(1, 0, 0, curl + PROUD_CURL * proud))
     placeHand()
     // The fingers keep their relaxed bend. If they would touch the body, the
     // whole forearm opens until they hang beside it.
@@ -575,17 +602,18 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
       for (const arm of arms) arm.onHip.age += deltaSeconds
       if (time >= changeAt) change()
     },
-    apply(closeUp, fat) {
+    apply(closeUp, fat, strength) {
+      proud = clamp(strength, 0, 1)
       for (const saved of posed) {
         saved.turn.copy(saved.bone.quaternion)
         saved.place.copy(saved.bone.position)
       }
-      const lean = (tweenValue(weight) + 0.06 * Math.sin(time * 0.7)) * (1 - closeUp)
+      const lean = (tweenValue(weight) + 0.06 * Math.sin(time * 0.7)) * (1 - closeUp) * lerp(1, PROUD_LEAN, proud)
 
       // Hips: over the standing leg, and higher on that side.
       const tilt = turnAbout(0, 0, 1, lean * HIP_TILT).multiply(turnAbout(0, 1, 0, -lean * TWIST))
       const hips = restPelvis.clone().setX(lean * HIP_SHIFT)
-      const spread = lerp(FOOT_SPREAD[0], FOOT_SPREAD[1], clamp(fat, 0, 1))
+      const spread = lerp(FOOT_SPREAD[0], FOOT_SPREAD[1], clamp(fat, 0, 1)) + PROUD_SPREAD * proud
       const feet = legs.map((leg) =>
         leg.footPlace
           .clone()
@@ -608,15 +636,18 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
       // The back bends the other way, so the shoulders tilt against the hips
       // and the head stays level.
       const bend = turnAbout(0, 0, 1, (-lean * (HIP_TILT + CHEST_TILT)) / 3).multiply(turnAbout(0, 1, 0, (lean * TWIST * 2) / 3))
-      for (const bone of spine as Bone[]) turnBy(bone, bend)
-      turnBy(neck, turnAbout(0, 0, 1, lean * CHEST_TILT).multiply(turnAbout(0, 1, 0, -lean * TWIST)))
+      ;(spine as Bone[]).forEach((bone, i) => turnBy(bone, turnAbout(1, 0, 0, PROUD_BACK[i] * proud).premultiply(bend)))
+      turnBy(neck, turnAbout(0, 0, 1, lean * CHEST_TILT).multiply(turnAbout(0, 1, 0, -lean * TWIST)).multiply(turnAbout(1, 0, 0, PROUD_NECK * proud)))
+      for (const { side, shoulder } of arms) {
+        turnBy(shoulder, turnAbout(0, 1, 0, side * PROUD_SHOULDERS_BACK * proud).multiply(turnAbout(0, 0, 1, -side * PROUD_SHOULDERS_DOWN * proud)))
+      }
 
       legs.forEach((leg, i) => {
         const hip = placeOf(leg.thigh)
         const knee = bendPoint(hip, feet[i], leg.upper, leg.lower, new THREE.Vector3(leg.side * 0.22, 0, 1))
         aim(leg.thigh, leg.calf, knee.sub(hip).normalize())
         aim(leg.calf, leg.foot, feet[i].clone().sub(placeOf(leg.calf)).normalize())
-        setTurn(leg.foot, leg.footTurn.clone().premultiply(turnAbout(0, 1, 0, leg.side * TOES_OUT)))
+        setTurn(leg.foot, leg.footTurn.clone().premultiply(turnAbout(0, 1, 0, leg.side * (TOES_OUT + PROUD_TOES * proud))))
       })
 
       hipsMiddle.copy(placeOf(legs[0].thigh)).add(placeOf(legs[1].thigh)).multiplyScalar(0.5)

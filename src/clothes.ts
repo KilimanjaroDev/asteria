@@ -56,6 +56,13 @@ function bellyMorphs(names: readonly string[], morphs: Record<string, number>) {
   )
 }
 
+/** A body that is strong and heavy at once needs more room at the waist than the two keys give together. */
+const STRONG_HEAVY_KEY = 'body_strong_heavy'
+const HEAVY_FROM_FAT = 0.3
+function strongHeavy(morphs: Record<string, number>) {
+  return (morphs.body_muscleUp ?? 0) * Math.min(Math.max((morphs.body_fat ?? 0) / HEAVY_FROM_FAT, 0), 1)
+}
+
 export type Clothes = {
   /** Puts on exactly these; each is loaded when first worn or shown. */
   wear: (ids: readonly GarmentId[]) => Promise<void>
@@ -141,7 +148,11 @@ export function createClothes(
     mesh.geometry.computeVertexNormals()
     const names = Object.keys(mesh.morphTargetDictionary ?? {})
     const shapeCloth = createShaper(THREE, [mesh], [], mesh)
-    const withBelly = (morphs: Record<string, number>) => ({ ...morphs, ...bellyMorphs(names, morphs) })
+    const withBelly = (morphs: Record<string, number>) => ({
+      ...morphs,
+      ...bellyMorphs(names, morphs),
+      [STRONG_HEAVY_KEY]: strongHeavy(morphs),
+    })
     const applyShape: typeof shapeCloth = Object.assign(
       (morphs: Record<string, number>, sway?: number) => shapeCloth(withBelly(morphs), sway),
       { prepareSway: (morphs: Record<string, number>) => shapeCloth.prepareSway(withBelly(morphs)) },

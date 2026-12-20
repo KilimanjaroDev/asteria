@@ -149,7 +149,7 @@ export function bodyAppearance(
   const heavy = heavyMorphs(values.weight)
   Object.assign(morphs, heavy)
   // Fat and muscle both swell the limbs; together at full strength they would be too much.
-  morphs.body_muscleUp *= 1 - 0.45 * heavy.body_fat
+  morphs.body_muscleUp *= 1 - 0.6 * heavy.body_fat
   const hairColor = HAIR_COLORS.find((hair) => hair.id === hairColorId)?.color ?? null
   const brows = HAIR_COLORS.find((hair) => hair.id === browColorId)
   const browColor = brows ? (brows.color ?? brows.swatch) : hairColor

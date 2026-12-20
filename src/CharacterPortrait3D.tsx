@@ -1112,7 +1112,8 @@ export function CharacterPortrait3D({
           // With reduced motion the camera cuts instead of gliding.
           const progress = prefersReducedMotion ? Number(closeUpRef.current) : closeUpProgress
           const fat = shownMorphs?.body_fat ?? looks?.morphs.body_fat ?? 0
-          bodyLift = stance?.apply(easeInOut(progress), fat) ?? 0
+          const strength = shownMorphs?.body_muscleUp ?? looks?.morphs.body_muscleUp ?? 0
+          bodyLift = stance?.apply(easeInOut(progress), fat, strength) ?? 0
           if (stance) legPress?.set(stance.hipsMiddle, stance.kneesMiddle, fat)
           const back = prefersReducedMotion ? Number(stepBackRef.current) : stepBackProgress
           placeFullBodyCamera(easeInOut(progress), easeInOut(back), modelScale)
