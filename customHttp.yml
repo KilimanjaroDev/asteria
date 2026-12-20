@@ -1,0 +1,8 @@
+# AWS Amplify: by default browsers may show a year-old copy of the page first and fetch the new one only for
+# the next visit. Here they always ask whether there is a new version (an unchanged file is not sent again);
+# the servers of Amplify keep their own copies until the next build.
+customHeaders:
+  - pattern: '**/*'
+    headers:
+      - key: 'Cache-Control'
+        value: 'public, max-age=0, must-revalidate, s-maxage=31536000'
