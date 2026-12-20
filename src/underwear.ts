@@ -19,8 +19,11 @@ export type Underwear = {
    */
   fit: (moving: boolean) => void
   settle: () => void
-  /** Takes the underwear out of sight: all of it under trousers, or what lies above a rest height (metres). */
-  hide: (whole: boolean, above?: number) => void
+  /**
+   * Takes the trunks or briefs out of sight under trousers, and what lies above a rest height (metres) under
+   * a shirt. The bra of the woman always stays, whatever she wears: without it she would be naked.
+   */
+  hide: (underTrousers: boolean, above?: number) => void
 }
 
 const LINEN = '#e9e4da'
@@ -40,6 +43,8 @@ const TIGHTEN_EVERY = 4
 const SMOOTH_FULL = 0.022
 const SMOOTH_END = 0.036
 const SMOOTH_GUIDE = 0.05
+/** Rest height (metres) below which the underwear is hidden by trousers: all of the man's, but never the bra. */
+const TROUSERS_HIDE = { man: 10, woman: 1.01 } as const
 /** Metres the skin reaches under the cloth's edge. */
 const SKIN_UNDERLAP = 0.012
 
@@ -137,7 +142,7 @@ export function createUnderwear(
   if (!index) throw new Error('Body mesh has no index')
   const rest = skin.attributes.position
 
-  const skinShown = { value: 0 }
+  const hiddenBelow = { value: 0 }
   const hiddenAbove = { value: 10 }
   skin.setAttribute('restPoint', rest.clone())
   skinMaterial.onBeforeCompile = (shader) => {
@@ -149,13 +154,13 @@ export function createUnderwear(
     const zones = CLOTH_ZONES[wearer]
       .map(([low, high, side]) => `(abs(vRestPoint.x) < ${side.toFixed(3)} && vRestPoint.y > ${low.toFixed(3)} && vRestPoint.y < ${high.toFixed(3)})`)
       .join(' || ')
-    shader.uniforms.skinShown = skinShown
-    shader.fragmentShader = `uniform float skinShown;\nvarying float vCovered;\nvarying vec3 vRestPoint;\n${CUT[wearer]}\n${shader.fragmentShader.replace(
+    shader.uniforms.hiddenBelow = hiddenBelow
+    shader.fragmentShader = `uniform float hiddenBelow;\nvarying float vCovered;\nvarying vec3 vRestPoint;\n${CUT[wearer]}\n${shader.fragmentShader.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
       if (vCovered > 0.5) discard;
       float band;
-      if (skinShown < 0.5 && (${zones}) && cut(vRestPoint, band) < -${SKIN_UNDERLAP}) discard;`,
+      if (vRestPoint.y > hiddenBelow && (${zones}) && cut(vRestPoint, band) < -${SKIN_UNDERLAP}) discard;`,
     )}`
     legPress?.patch(shader)
   }
@@ -229,14 +234,15 @@ export function createUnderwear(
   const material = new THREE.MeshStandardMaterial({ color: LINEN, emissive: LINEN_GLOW, roughness: 0.95, alphaToCoverage: true, side: THREE.DoubleSide })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.hiddenAbove = hiddenAbove
+    shader.uniforms.hiddenBelow = hiddenBelow
     shader.vertexShader = `attribute vec3 restPoint;\nvarying vec3 vRestPoint;\n${shader.vertexShader.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\nvRestPoint = restPoint;',
     )}`
-    shader.fragmentShader = `uniform float hiddenAbove;\nvarying vec3 vRestPoint;\n${CUT[wearer]}\n${shader.fragmentShader.replace(
+    shader.fragmentShader = `uniform float hiddenAbove;\nuniform float hiddenBelow;\nvarying vec3 vRestPoint;\n${CUT[wearer]}\n${shader.fragmentShader.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
-      if (vRestPoint.y > hiddenAbove) discard;
+      if (vRestPoint.y > hiddenAbove || vRestPoint.y < hiddenBelow) discard;
       float band;
       float edge = cut(vRestPoint, band);
       diffuseColor.a = clamp(0.5 - edge / max(fwidth(edge), 1e-5), 0.0, 1.0);
@@ -432,13 +438,14 @@ export function createUnderwear(
     updateNormals()
   }
   fit()
-  function hide(whole: boolean, above = 10) {
+  function hide(underTrousers: boolean, above = 10) {
+    const whole = underTrousers && wearer === 'man'
     const isBack = !whole && !cloth.visible
     cloth.visible = !whole
     // It did not follow the body while it was hidden.
     if (isBack) fit()
-    skinShown.value = Number(whole)
-    hiddenAbove.value = above
+    hiddenBelow.value = underTrousers ? TROUSERS_HIDE[wearer] : 0
+    hiddenAbove.value = wearer === 'woman' ? 10 : above
   }
   /** Frames since the cloth was last pulled tight. */
   let loose = 0
