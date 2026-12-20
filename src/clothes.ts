@@ -19,14 +19,17 @@ export const GARMENTS: Record<'woman' | 'man', readonly GarmentId[]> = {
   man: GARMENT_IDS,
 }
 
-const garmentUrl = (wearer: 'woman' | 'man', id: GarmentId) =>
+/**
+ * With trousers the shirt is worn tucked in: a cut of its own that ends on their waistband and hangs over it a
+ * little, but lies tight over a big belly.
+ */
+type Cut = GarmentId | 'shirt-tucked'
+const cutsFor = (ids: readonly GarmentId[]): Cut[] => ids.map((id) => (id === 'shirt' && ids.includes('trousers') ? 'shirt-tucked' : id))
+
+const garmentUrl = (wearer: 'woman' | 'man', id: Cut) =>
   `${import.meta.env.BASE_URL}models/clothes/${wearer === 'woman' ? 'female' : 'male'}-${id}.glb`
 
-/** Rest height (metres, on the man) above which the shirt hangs over the trousers: there they are not drawn. */
-const UNDER_SHIRT = 0.75
-/** How much higher that is on the fattest man, whose shirt hangs further out and whose trousers show under it. */
-const UNDER_SHIRT_RISE = 0.035
-/** The same for the underwear. */
+/** Rest height (metres, on the man) above which the loose shirt hides the underwear. */
 const UNDERWEAR_UNDER_SHIRT = 0.79
 
 /**
@@ -87,12 +90,7 @@ export function createClothes(
 ): Clothes {
   const covered = new THREE.BufferAttribute(new Float32Array(body.geometry.attributes.position.count), 1)
   body.geometry.setAttribute('covered', covered)
-  /** The height above which the trousers are hidden: out of reach without a shirt. */
-  const underShirt = { value: 10 }
-  function hideUnderShirt() {
-    underShirt.value = wanted.includes('shirt') ? UNDER_SHIRT + UNDER_SHIRT_RISE * (shape?.body_fat ?? 0) : 10
-  }
-  const garments = new Map<GarmentId, Promise<Garment>>()
+  const garments = new Map<Cut, Promise<Garment>>()
   let on: Garment[] = []
   let shape: Record<string, number> | undefined
   let wanted: readonly GarmentId[] = []
@@ -122,7 +120,7 @@ export function createClothes(
     return new THREE.Mesh(geometry, material)
   }
 
-  async function load(id: GarmentId): Promise<Garment> {
+  async function load(id: Cut): Promise<Garment> {
     const { scene: file } = await loader.loadAsync(garmentUrl(wearer, id))
     let found: ThreeModule.SkinnedMesh | undefined
     file.traverse((object) => {
@@ -139,6 +137,8 @@ export function createClothes(
     const covers = Uint8Array.from({ length: covered.count }, (_, vertex) => (bits[vertex >> 3] >> (vertex & 7)) & 1)
 
     mesh.geometry.setAttribute('restPoint', mesh.geometry.attributes.position.clone())
+    // The light is worked out as a change against these, so in the tight folds they must be those of the surface itself.
+    mesh.geometry.computeVertexNormals()
     const names = Object.keys(mesh.morphTargetDictionary ?? {})
     const shapeCloth = createShaper(THREE, [mesh], [], mesh)
     const withBelly = (morphs: Record<string, number>) => ({ ...morphs, ...bellyMorphs(names, morphs) })
@@ -161,21 +161,14 @@ export function createClothes(
         '#include <begin_vertex>',
         '#include <begin_vertex>\nvRestPoint = restPoint;',
       )}`
-      if (id === 'trousers') {
-        shader.uniforms.underShirt = underShirt
-        shader.fragmentShader = `uniform float underShirt;\nvarying vec3 vRestPoint;\n${shader.fragmentShader.replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>\nif (vRestPoint.y > underShirt) discard;`,
-        )}`
-      }
-      // The shirt hangs free over the thighs.
-      if (id !== 'shirt') legPress?.patch(shader)
+      // The shirts do not lie on the thighs.
+      if (id === 'trousers') legPress?.patch(shader)
     }
     material.customProgramCacheKey = () => `garment-${id}-${Boolean(legPress)}`
     return { mesh, applyShape, covers, still }
   }
 
-  function get(id: GarmentId) {
+  function get(id: Cut) {
     const known = garments.get(id)
     if (known) return known
     const loading = load(id)
@@ -188,7 +181,7 @@ export function createClothes(
   return {
     async wear(ids) {
       wanted = ids
-      const ready = await Promise.all(ids.map(get))
+      const ready = await Promise.all(cutsFor(ids).map(get))
       // Something else may have been chosen while these were loading.
       if (wanted !== ids) return
       for (const { mesh } of on) mesh.visible = false
@@ -203,16 +196,18 @@ export function createClothes(
         })
       }
       covered.needsUpdate = true
-      hideUnderShirt()
       underwear.hide(ids.includes('trousers'), ids.includes('shirt') ? UNDERWEAR_UNDER_SHIRT : undefined)
     },
     applyShape(morphs, sway) {
       shape = morphs
-      hideUnderShirt()
       for (const garment of on) garment.applyShape(morphs, sway)
     },
     prepareSway: (morphs) => on.map(({ mesh, applyShape }) => ({ mesh, prepare: () => applyShape.prepareSway(morphs) })),
     worn: () => on.map(({ mesh }) => mesh),
-    still: async (id) => (await get(id)).still,
+    async still(id) {
+      // The tucked shirt is fetched along with the loose one, so that it is at hand when the trousers go on.
+      const [garment] = await Promise.all([get(id), ...(id === 'shirt' ? [get('shirt-tucked')] : [])])
+      return garment.still
+    },
   }
 }
