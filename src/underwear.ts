@@ -23,7 +23,7 @@ export type Underwear = {
    * Takes the trunks or briefs out of sight under trousers, and what lies above a rest height (metres) under
    * a shirt. The bra of the woman always stays, whatever she wears: without it she would be naked.
    */
-  hide: (underTrousers: boolean, above?: number) => void
+  hide: (underTrousers: boolean, underShirt?: boolean, above?: number) => void
 }
 
 const LINEN = '#e9e4da'
@@ -45,6 +45,12 @@ const SMOOTH_END = 0.036
 const SMOOTH_GUIDE = 0.05
 /** Rest height (metres) below which the underwear is hidden by trousers: all of the man's, but never the bra. */
 const TROUSERS_HIDE = { man: 10, woman: 1.01 } as const
+/**
+ * Under a shirt the woman's underwear is still drawn, but never through the cloth: it steps back from the eye by so many
+ * metres, and is pressed in, so that the straps do not stand up over the line of the shoulders.
+ */
+const UNDER_SHIRT = 0.03
+const PRESSED_IN = 0.03
 /** Metres the skin reaches under the cloth's edge. */
 const SKIN_UNDERLAP = 0.012
 
@@ -144,6 +150,7 @@ export function createUnderwear(
 
   const hiddenBelow = { value: 0 }
   const hiddenAbove = { value: 10 }
+  const stepBack = { value: 0 }
   skin.setAttribute('restPoint', rest.clone())
   skinMaterial.onBeforeCompile = (shader) => {
     // `covered` marks the skin under the clothes that are on (see clothes.ts).
@@ -235,10 +242,23 @@ export function createUnderwear(
   material.onBeforeCompile = (shader) => {
     shader.uniforms.hiddenAbove = hiddenAbove
     shader.uniforms.hiddenBelow = hiddenBelow
-    shader.vertexShader = `attribute vec3 restPoint;\nvarying vec3 vRestPoint;\n${shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      '#include <begin_vertex>\nvRestPoint = restPoint;',
-    )}`
+    shader.uniforms.stepBack = stepBack
+    // Further from the eye, but at the same place in the picture: only the depth changes.
+    shader.vertexShader = `attribute vec3 restPoint;\nuniform float stepBack;\nvarying vec3 vRestPoint;\n${shader.vertexShader
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vRestPoint = restPoint;
+        if (stepBack > 0.0) transformed -= objectNormal * ${PRESSED_IN};`,
+      )
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        if (stepBack > 0.0) {
+          vec4 further = projectionMatrix * vec4(mvPosition.xyz * (1.0 - stepBack / mvPosition.z), 1.0);
+          gl_Position.z = further.z / further.w * gl_Position.w;
+        }`,
+      )}`
     shader.fragmentShader = `uniform float hiddenAbove;\nuniform float hiddenBelow;\nvarying vec3 vRestPoint;\n${CUT[wearer]}\n${shader.fragmentShader.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
@@ -438,14 +458,15 @@ export function createUnderwear(
     updateNormals()
   }
   fit()
-  function hide(underTrousers: boolean, above = 10) {
+  function hide(underTrousers: boolean, underShirt = false, above = 10) {
     const whole = underTrousers && wearer === 'man'
     const isBack = !whole && !cloth.visible
     cloth.visible = !whole
     // It did not follow the body while it was hidden.
     if (isBack) fit()
     hiddenBelow.value = underTrousers ? TROUSERS_HIDE[wearer] : 0
-    hiddenAbove.value = wearer === 'woman' ? 10 : above
+    hiddenAbove.value = wearer === 'woman' || !underShirt ? 10 : above
+    stepBack.value = wearer === 'woman' && underShirt ? UNDER_SHIRT : 0
   }
   /** Frames since the cloth was last pulled tight. */
   let loose = 0

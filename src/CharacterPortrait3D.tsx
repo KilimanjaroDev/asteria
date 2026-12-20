@@ -767,6 +767,9 @@ export function CharacterPortrait3D({
       type Dye = { tint: { value: InstanceType<typeof THREE.Color> }; amount: { value: number }; mean: number }
       type DyeKind = 'hair' | 'brows' | 'eyes'
       const dyes: Record<DyeKind, Dye[]> = { hair: [], brows: [], eyes: [] }
+      // Long hair is fitted to the skin, so over a shirt it steps towards the eye: only its depth changes.
+      const HAIR_OVER_SHIRT = 0.06
+      const hairOverShirt = { value: 0 }
       const makeDyeable = (object: InstanceType<typeof THREE.Object3D>) => {
         if (!(object instanceof THREE.Mesh)) return
         const kind: DyeKind | undefined = /eyebrow/i.test(object.name)
@@ -790,6 +793,18 @@ export function CharacterPortrait3D({
           material.onBeforeCompile = (shader) => {
             shader.uniforms.dyeTint = dye.tint
             shader.uniforms.dyeAmount = dye.amount
+            if (kind === 'hair') {
+              shader.uniforms.hairOverShirt = hairOverShirt
+              shader.vertexShader = `uniform float hairOverShirt;\n${shader.vertexShader.replace(
+                '#include <project_vertex>',
+                `#include <project_vertex>
+                float closer = hairOverShirt * (1.0 - smoothstep(1.1, 1.25, position.y));
+                if (closer > 0.0) {
+                  vec4 over = projectionMatrix * vec4(mvPosition.xyz * (1.0 + closer / mvPosition.z), 1.0);
+                  gl_Position.z = over.z / over.w * gl_Position.w;
+                }`,
+              )}`
+            }
             shader.fragmentShader = `uniform vec3 dyeTint;\nuniform float dyeAmount;\n${shader.fragmentShader.replace(
               '#include <map_fragment>',
               `#include <map_fragment>
@@ -1147,6 +1162,7 @@ export function CharacterPortrait3D({
           console.warn('A garment could not be put on.', error)
         }
         if (disposed) return
+        hairOverShirt.value = wornRef.current.includes('shirt') ? HAIR_OVER_SHIRT : 0
         stance?.measure(clothes.worn())
         swaySteps = undefined
         // The figure behind the wardrobe is dressed too, and its arms need a moment to settle.

@@ -15,7 +15,7 @@ export type GarmentId = (typeof GARMENT_IDS)[number]
 
 /** The clothes there are for each character so far. */
 export const GARMENTS: Record<'woman' | 'man', readonly GarmentId[]> = {
-  woman: ['trousers'],
+  woman: GARMENT_IDS,
   man: GARMENT_IDS,
 }
 
@@ -29,7 +29,7 @@ const cutsFor = (ids: readonly GarmentId[]): Cut[] => ids.map((id) => (id === 's
 const garmentUrl = (wearer: 'woman' | 'man', id: Cut) =>
   `${import.meta.env.BASE_URL}models/clothes/${wearer === 'woman' ? 'female' : 'male'}-${id}.glb`
 
-/** Rest height (metres, on the man) above which the loose shirt hides the underwear. */
+/** Rest height (metres) above which the loose shirt hides the trunks of the man; the woman keeps all her underwear. */
 const UNDERWEAR_UNDER_SHIRT = 0.79
 
 /**
@@ -196,7 +196,7 @@ export function createClothes(
         })
       }
       covered.needsUpdate = true
-      underwear.hide(ids.includes('trousers'), ids.includes('shirt') ? UNDERWEAR_UNDER_SHIRT : undefined)
+      underwear.hide(ids.includes('trousers'), ids.includes('shirt'), UNDERWEAR_UNDER_SHIRT)
     },
     applyShape(morphs, sway) {
       shape = morphs
