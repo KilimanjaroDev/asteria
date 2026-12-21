@@ -1,6 +1,6 @@
-// Draws the stained glass behind the shelves of the Inventory (src/mosaicGlass.ts): img/glass/mosaic.webp, and
-// img/glass/glow.webp, the light that it throws on the stone. Run `npm run mosaic` after a change here.
-import { mkdir } from 'node:fs/promises'
+// Draws the stained glass behind the shelves of the Inventory (src/mosaicGlass.ts) from the photograph of the window
+// "Abundance" of 1911 (img/glass/abundance.jpg): img/glass/mosaic.webp, and img/glass/glow.webp, the light that it
+// throws on the stone. Run `npm run mosaic` after a change here.
 import sharp from 'sharp'
 
 /** Metres of the furniture; the same numbers are in src/mosaicGlass.ts. */
@@ -10,126 +10,111 @@ const GLASS_SCALE = 600
 const GLOW_SCALE = 100
 /** Drawn larger and made smaller, for smooth leads. */
 const FINER = 2
-/** Half the width of a lead. */
-const LEAD = 0.0026
-
 /** How far the glass goes on behind the stone. */
-const HIDDEN = 0.06
+const HIDDEN = 0.04
+/** It is the back wall of the furniture, not a window: darker than the stone. The colours are a little stronger than in the photograph, or they look grey in the shade. */
+const WALL_LIGHT = 0.66
+const VIVID = 1.28
+const WARM = [1.06, 1, 0.9]
+/** The amber border: its width, the length of its pieces, and half the width of a lead. */
+const BORDER = 0.024
+const BORDER_PIECE = 0.085
+const LEAD = 0.0024
 
-/** It is the back wall of the furniture, not a window: darker than the stone, the pieces of a pane near to each other in colour. */
-const CALM = 0.5
-const GREY = 0.12
-const WALL_LIGHT = 0.5
-
-let seed = 1
-const random = () => {
-  seed = (seed + 0x6d2b79f5) | 0
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-}
-const between = (min, max) => min + random() * (max - min)
 const mix = (a, b, t) => a + (b - a) * t
 const clamp = (x) => Math.min(Math.max(x, 0), 1)
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
-const linear = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2)
-
 const lattice = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s) }
 function noise(x, y) {
   const i = Math.floor(x), j = Math.floor(y), u = smooth(0, 1, x - i), v = smooth(0, 1, y - j)
   return mix(mix(lattice(i, j), lattice(i + 1, j), u), mix(lattice(i, j + 1), lattice(i + 1, j + 1), u), v)
 }
 
-const FIRE = ['#fff0a0', '#ffd640', '#ffb41c', '#ff9014', '#f5640f', '#dd360d', '#ad170d']
-const LEAF = ['#d6f28c', '#93d84f', '#45bd4c', '#12a052', '#088760', '#0b8f8c']
-const SEA = ['#d0e65c', '#7fcb45', '#27ad55', '#0fa57f', '#16a9bd', '#1f8fd8', '#2361c4']
-
-/** The panes: their part of the glass, the opening in the stone, size of a piece (m²), colours from top to bottom, the round pieces. */
+/**
+ * The niches: what one sees of the glass in each (left, bottom, right, top, in metres), the sides with an amber border,
+ * and the part of the photograph: its left and right edge and its top, in pixels. The scale is the same both ways.
+ */
 const PANES = [
-  { box: [-0.3, 1.534, 0.3, 2.1], open: [-0.155, 1.6, 0.155, 1.965], piece: 0.0065, ramp: FIRE, from: 0.1, to: 0.6, rounds: [], seed: 31 },
-  { box: [-0.7, 1.09, -0.235, 1.534], open: [-0.533, 1.14, -0.277, 1.425], piece: 0.0050, ramp: LEAF, from: 0.2, to: 0.75, rounds: [], seed: 12 },
-  { box: [0.235, 1.09, 0.7, 1.534], open: [0.277, 1.14, 0.533, 1.425], piece: 0.0050, ramp: LEAF, from: 0.2, to: 0.75, rounds: [], seed: 23 },
-  { box: [-0.7, 0, -0.235, 1.09], open: [-0.533, 0.105, -0.277, 1.085], piece: 0.0055, ramp: FIRE, from: 0.2, to: 0.85, rounds: [[-0.4, 0.75, 0.06]], seed: 44 },
-  { box: [0.235, 0, 0.7, 1.09], open: [0.277, 0.105, 0.533, 1.085], piece: 0.0055, ramp: FIRE, from: 0.2, to: 0.85, rounds: [[0.45, 0.62, 0.06]], seed: 55 },
-  { box: [-0.235, 0.49, 0.235, 1.534], open: [-0.168, 0.585, 0.168, 1.455], piece: 0.0061, ramp: SEA, from: 0.05, to: 0.85, rounds: [[-0.075, 1.2, 0.06]], seed: 66 },
-  { box: [-0.235, 0, 0.235, 0.49], open: [-0.168, 0.105, 0.168, 0.46], piece: 0.0055, ramp: SEA, from: 0.35, to: 0.95, rounds: [], seed: 77 },
+  { open: [-0.162, 1.568, 0.164, 1.957], border: 'left right bottom', from: [296.5, 359, 58.5], isHead: true },
+  { open: [-0.543, 1.131, -0.286, 1.433], border: 'bottom', from: [210.5, 258, 163] },
+  { open: [0.286, 1.131, 0.543, 1.433], border: 'bottom', from: [399, 446.5, 163] },
+  { open: [-0.543, 0.102, -0.286, 1.067], border: 'bottom', from: [78, 147, 52] },
+  { open: [0.286, 0.102, 0.543, 1.067], border: 'bottom', from: [506, 575, 52] },
+  { open: [-0.17, 0.582, 0.171, 1.453], border: '', from: [291, 366, 146] },
+  { open: [-0.17, 0.102, 0.171, 0.443], border: 'bottom', from: [291, 366, 344] },
 ]
 
-/** The distance from a cut, below 0 on one of its sides. A cut is a line, a wide arc or a circle. */
-const off = (cut, x, y) => (cut.r ? Math.hypot(x - cut.x, y - cut.y) - cut.r : (x - cut.x) * cut.nx + (y - cut.y) * cut.ny)
-
-/** The pane is cut in two again and again, each time across its longer side, as a glazier would, until the pieces are small. */
-function cutPane(pane) {
-  seed = pane.seed * 7919
-  const [left, bottom, right, top] = pane.box
-  const COUNT = 6000
-  const each = ((right - left) * (top - bottom)) / COUNT
-  const ends = []
-  const piece = (points) => {
-    const x = points.reduce((sum, p) => sum + p[0], 0) / points.length
-    const y = points.reduce((sum, p) => sum + p[1], 0) / points.length
-    // The colours flow down the pane, with leaps from piece to piece, and here and there a pale one.
-    const down = clamp((top - y) / (top - bottom))
-    const place = clamp(mix(pane.from, pane.to, 0.6 * down + 0.4 * noise(x * 7 + pane.seed, y * 7)) + between(-0.3, 0.3)) * (pane.ramp.length - 1)
-    const low = Math.min(Math.floor(place), pane.ramp.length - 2)
-    const [a, b] = [linear(pane.ramp[low]), linear(pane.ramp[low + 1])]
-    const pale = random() < 0.09 ? between(0.45, 0.75) : 0
-    const light = pale ? 1.2 : between(0.8, 1.2)
-    const color = a.map((value, i) => mix(mix(value, b[i], place - low), [1, 0.93, 0.62][i], pale) * light)
-    const end = { color, x, y, turn: between(0, Math.PI), lean: between(0, Math.PI * 2), key: ends.length }
-    ends.push(end)
-    return end
-  }
-  const split = (points) => {
-    if (points.length * each < pane.piece * between(0.4, 2.1)) return piece(points)
-    let best
-    for (let i = 0; i < 24; i += 1) {
-      const mx = points.reduce((sum, p) => sum + p[0], 0) / points.length
-      const my = points.reduce((sum, p) => sum + p[1], 0) / points.length
-      let xx = 0, yy = 0, xy = 0
-      for (const [px, py] of points) { xx += (px - mx) ** 2; yy += (py - my) ** 2; xy += (px - mx) * (py - my) }
-      const turn = 0.5 * Math.atan2(2 * xy, xx - yy) + between(-0.8, 0.8)
-      const [nx, ny] = [Math.cos(turn), Math.sin(turn)]
-      const [ax, ay] = points[Math.floor(random() * points.length)]
-      const r = random() < 0.7 ? between(0.08, 0.4) * (random() < 0.5 ? 1 : 1.6) : 0
-      const side = random() < 0.5 ? 1 : -1
-      const cut = r ? { x: ax + nx * r * side, y: ay + ny * r * side, r } : { x: ax, y: ay, nx, ny }
-      const inside = points.filter(([px, py]) => off(cut, px, py) < 0)
-      const share = inside.length / points.length
-      const score = Math.abs(share - 0.5) + between(0, 0.3)
-      if (share > 0.17 && share < 0.83 && (!best || score < best.score)) best = { cut, inside, score }
+// The photograph is small, so it is enlarged and its soft edges are drawn together again: every pixel near an edge
+// takes the side it belongs to (a shock filter).
+const LARGER = 6
+const small = await sharp('img/glass/abundance.jpg').metadata()
+const [photoWide, photoHigh] = [small.width * LARGER, small.height * LARGER]
+const enlarged = await sharp('img/glass/abundance.jpg').resize(photoWide, photoHigh, { kernel: 'cubic' }).blur(1.6).removeAlpha().raw().toBuffer()
+let photo = Float32Array.from(enlarged)
+const SHARPER = 6
+/** Only the parts that are seen, with something to spare, in enlarged pixels: left, top, right, bottom. */
+const parts = [...PANES.map(({ open: [left, bottom, right, top], from: [a, b, y] }) => [a - 12, y - 14, b + 12, y + ((top - bottom) * (b - a)) / (right - left) + 26]), [250, 55, 296, 90]]
+  .map((part) => part.map((value, i) => Math.min(Math.max(Math.round(value * LARGER), 3), (i % 2 ? photoHigh : photoWide) - 3)))
+for (let round = 0; round < SHARPER; round += 1) {
+  // Which side of an edge a pixel is on is judged by a softened copy, or the grain of the photograph would grow.
+  const bytes = Buffer.from(Uint8ClampedArray.from(photo))
+  const judge = await sharp(bytes, { raw: { width: photoWide, height: photoHigh, channels: 3 } }).greyscale().blur(3.6).raw().toBuffer({ resolveWithObject: true })
+  const step = judge.info.channels
+  const next = photo.slice()
+  const row = photoWide * 3
+  for (const [left, top, right, bottom] of parts) for (let y = top; y < bottom; y += 1) {
+    for (let x = left; x < right; x += 1) {
+      const at = y * photoWide + x
+      const g = (index) => judge.data[index * step]
+      const bend = g(at - 3) + g(at + 3) + g(at - 3 * photoWide) + g(at + 3 * photoWide) - 4 * g(at)
+      if (Math.abs(bend) < 3) continue
+      const side = clamp((Math.abs(bend) - 3) / 10) * 0.45
+      for (let i = at * 3; i < at * 3 + 3; i += 1) {
+        const here = photo[i]
+        const [w, e, n, s] = [photo[i - 3], photo[i + 3], photo[i - row], photo[i + row]]
+        const goal = bend > 0 ? Math.min(w, e, n, s, here) : Math.max(w, e, n, s, here)
+        next[i] = here + (goal - here) * side
+      }
     }
-    if (!best) return piece(points)
-    const kept = new Set(best.inside)
-    return { cut: best.cut, a: split(best.inside), b: split(points.filter((p) => !kept.has(p))) }
   }
-  let points = Array.from({ length: COUNT }, () => [between(left, right), between(bottom, top)])
-  // The round pieces come first: a ring of pieces round a small bull's eye.
-  const rounds = pane.rounds.map(([x, y, r]) => {
-    const inside = points.filter((p) => Math.hypot(p[0] - x, p[1] - y) < r)
-    points = points.filter((p) => !inside.includes(p))
-    const eye = inside.filter((p) => Math.hypot(p[0] - x, p[1] - y) < r * 0.42)
-    const eyePiece = piece(eye)
-    eyePiece.color = [1.2, 1.05, 0.62]
-    const whole = pane.piece
-    pane.piece = whole * 0.3
-    const ring = split(inside.filter((p) => !eye.includes(p)))
-    pane.piece = whole
-    return { cut: { x, y, r }, a: { cut: { x, y, r: r * 0.42 }, a: eyePiece, b: ring } }
-  })
-  let tree = split(points)
-  for (const round of rounds) tree = { ...round, b: tree }
-  return tree
+  photo = next
+}
+// The steps of the sharpened edges are smoothed again.
+photo = await sharp(Buffer.from(Uint8ClampedArray.from(photo)), { raw: { width: photoWide, height: photoHigh, channels: 3 } }).blur(1.8).raw().toBuffer()
+/** The colour of the photograph at a place in its own pixels, 0 to 1, as light. */
+function look(x, y) {
+  const px = Math.min(Math.max(x * LARGER, 0), photoWide - 2), py = Math.min(Math.max(y * LARGER, 0), photoHigh - 2)
+  const i = Math.floor(px), j = Math.floor(py), u = px - i, v = py - j
+  const at = (j * photoWide + i) * 3
+  const color = [0, 1, 2].map((k) => (mix(mix(photo[at + k], photo[at + 3 + k], u), mix(photo[at + photoWide * 3 + k], photo[at + photoWide * 3 + 3 + k], u), v) / 255) ** 2.2)
+  // The leads are pale and brown in the photograph; here they are dark.
+  const lead = mix(0.3, 1, smooth(0.02, 0.2, Math.max(...color)))
+  return color.map((value) => value * lead)
 }
 
-const trees = PANES.map(cutPane)
-/** The mean colour of each pane, to which its pieces are drawn. */
-const means = trees.map((tree) => {
-  const colors = []
-  const visit = (node) => { if (node.cut) { visit(node.a); visit(node.b) } else colors.push(node.color) }
-  visit(tree)
-  return [0, 1, 2].map((i) => colors.reduce((sum, color) => sum + color[i], 0) / colors.length)
-})
+/** In the photograph a scroll lies right over the hair: here the top of the hair and the sky over it are made up from what is near. */
+const HAIR = { x: 329.3, y: 67, rx: 13.5, ry: 4.6 }
+function lookAtHead(x, y) {
+  if (y >= HAIR.y) return look(x, y)
+  const far = Math.hypot((x - HAIR.x) / HAIR.rx, (y - HAIR.y) / HAIR.ry)
+  const away = (far - 1) * HAIR.ry
+  const hair = look(x, 2 * HAIR.y - y)
+  const sky = look(259 + ((x - 296) * 29) / 64, 2 * HAIR.y + 3 - y)
+  const line = smooth(0.35, 0.6, Math.abs(away))
+  return [0, 1, 2].map((i) => mix(0.012, away < 0 ? hair[i] : sky[i], line))
+}
+
+const AMBER = [[1, 0.62, 0.16], [0.95, 0.5, 0.1], [1, 0.72, 0.3], [0.9, 0.55, 0.16]]
+/** The border at `along` its length and `deep` metres from its outer edge. */
+function borderAt(along, deep, key) {
+  const place = along / BORDER_PIECE + key * 0.37
+  const number = Math.floor(place)
+  const near = Math.min(Math.min(place - number, 1 - place + number) * BORDER_PIECE, BORDER - deep)
+  const color = AMBER[Math.floor(lattice(number, key) * AMBER.length)]
+  const cloud = 0.6 + 0.35 * noise(along * 60, deep * 160 + key * 7) + 0.2 * noise(along * 200, deep * 300)
+  const glass = smooth(LEAD - 0.0004, LEAD + 0.0004, near) * mix(0.6, 1, smooth(LEAD, LEAD + 0.006, near))
+  return color.map((value) => mix(0.012, value * cloud * 1.25, glass))
+}
 
 /** The light on the back of a niche: a soft glow in its middle, and the shadow of the shelves round it, deepest under the upper one. */
 function lightInNiche({ open: [left, bottom, right, top] }, x, y) {
@@ -142,49 +127,41 @@ function lightInNiche({ open: [left, bottom, right, top] }, x, y) {
   const glow = Math.exp(-(((x - middle) / (half * 1.25)) ** 2) - ((y - (bottom + top) / 2) / ((top - bottom) * 0.55)) ** 2)
   return sides * shadow(roof - y, 0.9, 0.075) * shadow(y - bottom, 0.55, 0.04) * (0.42 + 1.15 * glow)
 }
+
 const width = Math.round((GLASS.right - GLASS.left) * GLASS_SCALE)
 const height = Math.round((GLASS.top - GLASS.bottom) * GLASS_SCALE)
 const wide = width * FINER
 const high = height * FINER
 const pixels = Buffer.alloc(wide * high * 3)
-for (let row = 0; row < high; row += 1) {
-  const y = GLASS.top - (row + 0.5) / (GLASS_SCALE * FINER)
-  for (let column = 0; column < wide; column += 1) {
-    const x = GLASS.left + (column + 0.5) / (GLASS_SCALE * FINER)
-    const index = PANES.findIndex(({ box }) => x >= box[0] && x < box[2] && y >= box[1] && y < box[3])
-    if (index < 0) continue
-    // The stone hides the rest.
-    const { open } = PANES[index]
-    if (x < open[0] - HIDDEN || x > open[2] + HIDDEN || y < open[1] - HIDDEN || y > open[3] + HIDDEN) continue
-    let node = trees[index]
-    let near = 1
-    while (node.cut) {
-      const distance = off(node.cut, x, y)
-      near = Math.min(near, Math.abs(distance))
-      node = distance < 0 ? node.a : node.b
-    }
-    // Hand-made glass: streaks, small waves, dirt along the leads, and the light stronger at one side of a piece.
-    const [c, s] = [Math.cos(node.turn), Math.sin(node.turn)]
-    const [u, v] = [x * c + y * s, y * c - x * s]
-    const streak = noise(u * 28 + node.key * 9, v * 210) * 0.6 + noise(u * 80, v * 420 + node.key) * 0.4
-    const wave = noise(x * 60 + node.key * 3, y * 60)
-    const lean = 0.22 * Math.tanh(((x - node.x) * Math.cos(node.lean) + (y - node.y) * Math.sin(node.lean)) * 20)
-    const light = (0.78 + 0.3 * streak + 0.28 * wave) * (1 + lean) * mix(0.5, 1, smooth(LEAD, LEAD + 0.008, near))
-    const glass = smooth(LEAD - 0.0004, LEAD + 0.0004, near)
-    const inNiche = lightInNiche(PANES[index], x, y) * WALL_LIGHT
-    const grey = (node.color[0] + node.color[1] + node.color[2]) / 3
-    const shine = 0.012 + 0.03 * (1 - smooth(0, LEAD * 0.6, near))
-    for (let i = 0; i < 3; i += 1) {
-      pixels[(row * wide + column) * 3 + i] = 255 * clamp(mix(shine * [1, 0.8, 0.65][i], mix(mix(node.color[i], means[index][i], CALM), grey, GREY) * light, glass) * inNiche) ** (1 / 2.2)
+PANES.forEach((pane, key) => {
+  const [left, bottom, right, top] = pane.open
+  const sides = pane.border.split(' ')
+  const inner = [left + (sides.includes('left') ? BORDER : 0), right - (sides.includes('right') ? BORDER : 0)]
+  const [photoLeft, photoRight, photoTop] = pane.from
+  const scale = (photoRight - photoLeft) / (inner[1] - inner[0])
+  const columnOf = (x) => Math.round((x - GLASS.left) * GLASS_SCALE * FINER)
+  const rowOf = (y) => Math.round((GLASS.top - y) * GLASS_SCALE * FINER)
+  for (let row = Math.max(rowOf(top + HIDDEN), 0); row < Math.min(rowOf(bottom - HIDDEN), high); row += 1) {
+    const y = GLASS.top - (row + 0.5) / (GLASS_SCALE * FINER)
+    for (let column = columnOf(left - HIDDEN); column < columnOf(right + HIDDEN); column += 1) {
+      const x = GLASS.left + (column + 0.5) / (GLASS_SCALE * FINER)
+      const depths = { left: x - left, right: right - x, bottom: y - bottom }
+      const side = sides.filter((name) => name && depths[name] < BORDER).sort((a, b) => depths[a] - depths[b])[0]
+      const color = side
+        ? borderAt(side === 'bottom' ? x : y, Math.max(depths[side], 0), key * 3 + side.length)
+        : (pane.isHead ? lookAtHead : look)(photoLeft + (x - inner[0]) * scale, photoTop + (top - y) * scale)
+      // The unevenness of hand-made glass, finer than the photograph shows.
+      const light = (0.88 + 0.16 * noise(x * 45, y * 190) + 0.1 * noise(x * 170, y * 260)) * lightInNiche(pane, x, y) * WALL_LIGHT
+      const grey = (color[0] + color[1] + color[2]) / 3
+      for (let i = 0; i < 3; i += 1) pixels[(row * wide + column) * 3 + i] = 255 * clamp(mix(grey, color[i], VIVID) * WARM[i] * light) ** (1 / 2.2)
     }
   }
-}
-await mkdir('img/glass', { recursive: true })
+})
 const drawn = await sharp(pixels, { raw: { width: wide, height: high, channels: 3 } }).resize(width, height, { kernel: 'lanczos3' }).png().toBuffer()
 // The glass shines a little over its leads.
-const halo = await sharp(drawn).blur(5).linear(0.12, 0).png().toBuffer()
+const halo = await sharp(drawn).blur(5).linear(0.08, 0).png().toBuffer()
 const glass = await sharp(drawn).composite([{ input: halo, blend: 'screen' }]).png().toBuffer()
-await sharp(glass).webp({ quality: 86, effort: 6 }).toFile('img/glass/mosaic.webp')
+await sharp(glass).webp({ quality: 88, effort: 6 }).toFile('img/glass/mosaic.webp')
 
 // The light on the stone: the colours of the openings, spread; 0.5 leaves the stone as it is.
 const soft = await sharp(glass).blur(16).removeAlpha().raw().toBuffer()

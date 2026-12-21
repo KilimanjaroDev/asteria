@@ -44,9 +44,11 @@ const LIGHT_SECONDS = 0.7
 const LIGHT_DEPTH = 0.03
 const LIGHT_SPILL = 0.07
 
-/** Just before the glass: where the shadow of a garment lies, how much larger than the picture its plane is, and how far it falls aside and down (metres). */
+/** Just before the glass: where the shadow of a garment lies, how far its plane goes on behind the stone, and how far the shadow falls aside and down (metres). */
 const SHADOW_DEPTH = -0.195
-const SHADOW_ROOM = 1.35
+const SHADOW_SPARE = 0.05
+/** How much of the light of the glass is taken away behind a garment. */
+const DIM = 0.62
 const SHADOW_ASIDE = 0.022
 const SHADOW_DOWN = 0.03
 
@@ -69,13 +71,17 @@ void main() {
   // The blending multiplies what is behind by twice this.
   gl_FragColor = vec4(0.5 + 0.5 * glow * level * flame, 1.0);
 }`
-/** The soft shadow of a garment on the wall behind it: its own picture, blurred by reading the small copies of it. */
+/** The glass behind a garment grows dim, so that the garment is easy to see, and takes its soft shadow: its own picture, blurred by reading the small copies of it. */
 const SHADOW_FRAGMENT = /* glsl */ `
 uniform sampler2D map;
 uniform float level;
+/** The size of the plane in sizes of the picture. */
+uniform vec2 room;
+/** How far the shadow falls, in the same sizes. */
+uniform vec2 fall;
 varying vec2 at;
 float shape(vec2 off) {
-  vec2 place = (at - 0.5) * ${SHADOW_ROOM.toFixed(2)} + 0.5 + off;
+  vec2 place = (at - 0.5) * room + 0.5 + fall + off;
   vec2 inside = smoothstep(-0.06, 0.06, place) * smoothstep(-0.06, 0.06, 1.0 - place);
   return texture2D(map, clamp(place, 0.0, 1.0), 4.0).a * inside.x * inside.y;
 }
@@ -85,7 +91,7 @@ void main() {
     float turn = float(i) * 0.7854;
     shade += shape(vec2(cos(turn), sin(turn)) * (i % 2 == 0 ? 0.04 : 0.085)) * 0.1;
   }
-  gl_FragColor = vec4(0.02, 0.012, 0.01, shade * 0.85 * level);
+  gl_FragColor = vec4(0.035, 0.02, 0.03, (1.0 - ${(1 - DIM).toFixed(2)} * (1.0 - 0.8 * shade)) * level);
 }`
 
 type Three = typeof ThreeModule
@@ -450,13 +456,15 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       glow.renderOrder = -2
       const shadow = new THREE.Mesh(
         pictureShape,
-        new THREE.ShaderMaterial({ uniforms: { map: { value: map }, level: { value: 0 } }, vertexShader: FLAT_VERTEX, fragmentShader: SHADOW_FRAGMENT, transparent: true, depthWrite: false }),
+        new THREE.ShaderMaterial({ uniforms: { map: { value: map }, level: { value: 0 }, room: { value: new THREE.Vector2() }, fall: { value: new THREE.Vector2() } }, vertexShader: FLAT_VERTEX, fragmentShader: SHADOW_FRAGMENT, transparent: true, depthWrite: false }),
       )
       shadow.renderOrder = -1
       disposables.push(map, material, stored.material, glow.material, shadow.material)
       fitInto(garment, ratio, niche, NICHE_FILL)
-      shadow.scale.copy(garment.scale).multiplyScalar(SHADOW_ROOM)
-      shadow.position.set(niche.x + SHADOW_ASIDE, niche.y - SHADOW_DOWN, SHADOW_DEPTH)
+      shadow.scale.set(niche.width + 2 * SHADOW_SPARE, niche.height + 2 * SHADOW_SPARE, 1)
+      shadow.position.set(niche.x, niche.y, SHADOW_DEPTH)
+      shadow.material.uniforms.room.value.set(shadow.scale.x / garment.scale.x, shadow.scale.y / garment.scale.y)
+      shadow.material.uniforms.fall.value.set(-SHADOW_ASIDE / garment.scale.x, SHADOW_DOWN / garment.scale.y)
       views.wardrobe.add(glow, shadow, garment)
       views.storage.add(stored)
       const thing: Hung = { garment, stored, light: glow, shadow, ratio, lit: 0 }
