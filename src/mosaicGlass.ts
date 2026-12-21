@@ -8,6 +8,8 @@ type Three = typeof ThreeModule
 export type MosaicGlass = {
   /** Moves the light behind the glass on; without it the light stands still. */
   update: (deltaSeconds: number) => void
+  /** How strongly the sun shines behind one of the niches, 0 (evening) to 1. */
+  shine: (niche: number, level: number) => void
   dispose: () => void
 }
 
@@ -25,33 +27,60 @@ uniform sampler2D map;
 uniform float time;
 varying vec2 at;
 float cloud() { return sin(at.x * 3.1 + at.y * 2.3 - time * 0.42) * 0.6 + sin(at.x * 2.0 - at.y * 5.2 + time * 0.27) * 0.4; }`
-/** A little sharper than usual, so that the thin leads stay clean. */
-const GLASS_FRAGMENT = `${CLOUDS} void main() { gl_FragColor = vec4(texture2D(map, at, -0.6).rgb * (0.96 + 0.06 * cloud()), 1.0); }`
+/**
+ * Behind an empty niche is a soft evening, amber below and cooler above; behind a worn garment the sun shines through
+ * the glass, strongest round the garment. The picture is read a little sharper than usual, so that the thin leads stay clean.
+ */
+const glassFragment = (count: number) => `${CLOUDS}
+uniform vec4 niches[${count}];
+uniform float sun[${count}];
+void main() {
+  vec3 glass = texture2D(map, at, -0.6).rgb;
+  vec3 evening = glass * mix(vec3(1.04, 0.83, 0.62), vec3(0.82, 0.79, 0.88), smoothstep(0.05, 0.95, at.y)) * (1.0 + 0.06 * cloud());
+  vec2 place = vec2(${GLASS.left.toFixed(2)}, ${GLASS.bottom.toFixed(2)}) + at * vec2(${(GLASS.right - GLASS.left).toFixed(2)}, ${(GLASS.top - GLASS.bottom).toFixed(2)});
+  float day = 0.0;
+  float near = 0.0;
+  for (int i = 0; i < ${count}; i++) {
+    vec2 off = (place - niches[i].xy) / niches[i].zw;
+    float here = sun[i] * step(abs(off.x), 0.6) * step(abs(off.y), 0.53);
+    day += here;
+    near += here * exp(-dot(off * vec2(1.5, 2.0), off * vec2(1.5, 2.0)));
+  }
+  // Strong light lifts the shadows and shines a little over the leads.
+  vec3 lifted = pow(glass, vec3(0.6, 0.66, 0.8));
+  vec3 sunny = lifted * vec3(1.13, 1.0, 0.7) * (0.92 + 0.22 * near) + vec3(0.2, 0.13, 0.03) * near * (1.0 + 0.12 * cloud());
+  gl_FragColor = vec4(mix(evening, sunny, day), 1.0);
+}`
 /** The blending multiplies the stone by twice this, so its grain stays. */
 const GLOW_FRAGMENT = `${CLOUDS} void main() { gl_FragColor = vec4(0.5 + (texture2D(map, at).rgb - 0.5) * (0.9 + 0.2 * cloud()), 1.0); }`
 
 /** Two rectangles with a picture each, and no lights or shadows: everything is painted beforehand. */
-export async function createMosaicGlass(THREE: Three, parent: ThreeModule.Object3D): Promise<MosaicGlass> {
+export async function createMosaicGlass(THREE: Three, parent: ThreeModule.Object3D, niches: readonly { x: number; y: number; width: number; height: number }[]): Promise<MosaicGlass> {
   const loader = new THREE.TextureLoader()
   const [mosaic, glow] = await Promise.all([loader.loadAsync(mosaicPicture), loader.loadAsync(glowPicture)])
   mosaic.anisotropy = 4
   const time = { value: 0 }
+  const sun = { value: niches.map(() => 0) }
+  const boxes = { value: niches.map(({ x, y, width, height }) => new THREE.Vector4(x, y, width, height)) }
   const disposables: { dispose: () => void }[] = [mosaic, glow]
   const lay = (map: ThreeModule.Texture, { left, right, bottom, top }: typeof GLASS, depth: number, order: number, fragmentShader: string, blending: Partial<ThreeModule.ShaderMaterialParameters>) => {
     const shape = new THREE.PlaneGeometry(right - left, top - bottom)
-    const paint = new THREE.ShaderMaterial({ uniforms: { map: { value: map }, time }, vertexShader: VERTEX, fragmentShader, transparent: true, depthWrite: false, ...blending })
+    const paint = new THREE.ShaderMaterial({ uniforms: { map: { value: map }, time, sun, niches: boxes }, vertexShader: VERTEX, fragmentShader, transparent: true, depthWrite: false, ...blending })
     const mesh = new THREE.Mesh(shape, paint)
     mesh.position.set((left + right) / 2, (bottom + top) / 2, depth)
     mesh.renderOrder = order
     parent.add(mesh)
     disposables.push(shape, paint)
   }
-  // The light falls on the stone alone; the glass comes after it, and then the candle light of a niche.
+  // The light falls on the stone alone, and so does the sun of a niche (stoneWardrobe.ts); the glass comes after them.
   lay(glow, GLOW, GLOW_DEPTH, -4, GLOW_FRAGMENT, { blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcColorFactor })
-  lay(mosaic, GLASS, GLASS_DEPTH, -3, GLASS_FRAGMENT, { blending: THREE.NoBlending })
+  lay(mosaic, GLASS, GLASS_DEPTH, -3, glassFragment(niches.length), { blending: THREE.NoBlending })
   return {
     update: (deltaSeconds) => {
       time.value += deltaSeconds
+    },
+    shine: (niche, level) => {
+      sun.value[niche] = level
     },
     dispose: () => {
       for (const item of disposables) item.dispose()

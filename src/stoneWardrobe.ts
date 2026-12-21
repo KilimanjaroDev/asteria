@@ -47,13 +47,11 @@ const LIGHT_SPILL = 0.07
 /** Just before the glass: where the shadow of a garment lies, how far its plane goes on behind the stone, and how far the shadow falls aside and down (metres). */
 const SHADOW_DEPTH = -0.195
 const SHADOW_SPARE = 0.05
-/** How much of the light of the glass is taken away behind a garment. */
-const DIM = 0.62
 const SHADOW_ASIDE = 0.022
 const SHADOW_DOWN = 0.03
 
 const FLAT_VERTEX = 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
-/** As if a candle stood in the niche: it brightens the stone that is there, so that its grain stays. */
+/** The sun that comes through the glass of the niche: it brightens the stone that is there, so that its grain stays. */
 const LIGHT_FRAGMENT = /* glsl */ `
 uniform vec2 opening;
 uniform float level;
@@ -71,7 +69,7 @@ void main() {
   // The blending multiplies what is behind by twice this.
   gl_FragColor = vec4(0.5 + 0.5 * glow * level * flame, 1.0);
 }`
-/** The glass behind a garment grows dim, so that the garment is easy to see, and takes its soft shadow: its own picture, blurred by reading the small copies of it. */
+/** The soft shadow of a garment on the sunny glass behind it, which draws its outline: its own picture, blurred by reading the small copies of it. */
 const SHADOW_FRAGMENT = /* glsl */ `
 uniform sampler2D map;
 uniform float level;
@@ -91,7 +89,7 @@ void main() {
     float turn = float(i) * 0.7854;
     shade += shape(vec2(cos(turn), sin(turn)) * (i % 2 == 0 ? 0.04 : 0.085)) * 0.1;
   }
-  gl_FragColor = vec4(0.035, 0.02, 0.03, (1.0 - ${(1 - DIM).toFixed(2)} * (1.0 - 0.8 * shade)) * level);
+  gl_FragColor = vec4(0.2, 0.08, 0.02, 0.85 * shade * level);
 }`
 
 type Three = typeof ThreeModule
@@ -205,7 +203,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
     scene.add(views[view])
   }
   // The furniture has no back: behind the shelves of the first window is stained glass, behind the second the night.
-  const mosaic = await createMosaicGlass(THREE, views.wardrobe)
+  const mosaic = await createMosaicGlass(THREE, views.wardrobe, GARMENT_IDS.map((id) => NICHES[id]))
   const sky = createNicheSky(THREE, views.storage)
   const glass = createStainedGlass(THREE)
   glass.add(views.wardrobe, 'arrowLeft', 'ruby', WINDOWS.left, { isButton: true })
@@ -324,12 +322,13 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
   const hung = new Map<GarmentId, Hung>()
   const flicker = { value: 0 }
 
-  function light(thing: Hung, lit: number) {
+  function light(id: GarmentId, thing: Hung, lit: number) {
     thing.lit = lit
     const shown = THREE.MathUtils.smoothstep(lit, 0, 1)
     if (thing.garment.visible !== lit > 0) refreshShadows()
     thing.garment.visible = lit > 0
     thing.garment.material.opacity = shown
+    mosaic.shine(GARMENT_IDS.indexOf(id), shown)
     for (const part of [thing.light, thing.shadow]) {
       part.visible = lit > 0
       part.material.uniforms.level.value = shown
@@ -382,11 +381,11 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       return sunk < 1
     },
     update(deltaSeconds, shown, storage) {
-      for (const thing of hung.values()) {
+      for (const [id, thing] of hung) {
         const goal = thing.isOn ? 1 : 0
         if (thing.lit === goal) continue
         const change = deltaSeconds / LIGHT_SECONDS
-        light(thing, Number.isFinite(change) ? THREE.MathUtils.clamp(thing.lit + (thing.isOn ? change : -change), 0, 1) : goal)
+        light(id, thing, Number.isFinite(change) ? THREE.MathUtils.clamp(thing.lit + (thing.isOn ? change : -change), 0, 1) : goal)
       }
       if (move.up !== shown) move = { up: shown, from: sunk, passed: 0 }
       const step = deltaSeconds / (shown ? RISE_SECONDS : SINK_SECONDS)
@@ -452,8 +451,8 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       )
       glow.position.set(niche.x, niche.y, LIGHT_DEPTH)
       glow.scale.set(niche.width + 2 * LIGHT_SPILL, niche.height + 2 * LIGHT_SPILL, 1)
-      // The light falls on the stone and the sky first, then the garment is laid over it in its own colours.
-      glow.renderOrder = -2
+      // The light falls on the stone alone: the glass, drawn after it, has a sun of its own (mosaicGlass.ts).
+      glow.renderOrder = -3.5
       const shadow = new THREE.Mesh(
         pictureShape,
         new THREE.ShaderMaterial({ uniforms: { map: { value: map }, level: { value: 0 }, room: { value: new THREE.Vector2() }, fall: { value: new THREE.Vector2() } }, vertexShader: FLAT_VERTEX, fragmentShader: SHADOW_FRAGMENT, transparent: true, depthWrite: false }),
@@ -475,7 +474,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       for (const [id, thing] of hung) {
         const isOn = worn.includes(id)
         // Only a change that the player sees comes slowly.
-        if (thing.isOn === undefined) light(thing, isOn ? 1 : 0)
+        if (thing.isOn === undefined) light(id, thing, isOn ? 1 : 0)
         else if (thing.isOn !== isOn) (isOn ? flareToWardrobe : flareToStorage)()
         thing.isOn = isOn
         thing.stored.visible = !isOn
