@@ -3,6 +3,7 @@ import femaleShirt from '../img/clothes/female-shirt.webp'
 import femaleTrousers from '../img/clothes/female-trousers.webp'
 import maleShirt from '../img/clothes/male-shirt.webp'
 import maleTrousers from '../img/clothes/male-trousers.webp'
+import { createSlantingDrape } from './drape'
 import { ARCH_BRIGHTNESS } from './eveningScene'
 import { createIvy } from './ivy'
 import { CELLS_PAINT } from './stoneCells'
@@ -175,6 +176,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
   }
   // The furniture has no back: one looks through its shelves at the night. Both windows share one sky.
   const sky = createNicheSky(THREE, scene)
+  const drape = createSlantingDrape(THREE, views.wardrobe)
   const glass = createStainedGlass(THREE)
   glass.add(views.wardrobe, 'arrowLeft', 'ruby', WINDOWS.left, { isButton: true })
   glass.add(views.wardrobe, 'trefoil', 'emerald', WINDOWS.middle)
@@ -183,7 +185,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
   const flareToWardrobe = glass.add(views.storage, 'arrowLeft', 'ruby', ARCH_WINDOWS.left, { isButton: true, scale: 1.18 })
   glass.add(views.storage, 'rose', 'emerald', ARCH_WINDOWS.rose)
   glass.add(views.storage, 'largeTrefoil', 'sapphire', ARCH_WINDOWS.right)
-  disposables.push(...ivies, sky, glass)
+  disposables.push(...ivies, sky, drape, glass)
 
   // The light of the cells (see stoneCells.ts), so that the stone is the same.
   const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.6)
@@ -366,6 +368,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       if (sunk === 1 || !Number.isFinite(deltaSeconds)) return
       for (const ivy of ivies) ivy.update(deltaSeconds)
       sky.update(deltaSeconds)
+      drape.update(deltaSeconds)
       glass.update(deltaSeconds)
       flicker.value += deltaSeconds
     },
