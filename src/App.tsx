@@ -3,7 +3,8 @@ import cornerImage from '../img/corner.png'
 import coupleImage from '../img/couple_1.jpeg'
 import characterArtImage from '../img/couple_3.jpeg'
 import backgroundMusic from '../sounds/main_1.mp3'
-import { playStoneSound, prepareStoneSound } from './stoneSound'
+import homeMusic from '../sounds/main_2.mp3'
+import { pickSound, stoneSound } from './shortSounds'
 import { CharacterPortrait3D } from './CharacterPortrait3D'
 import { PathEmblem } from './PathEmblem'
 import { GOALS, type GoalId } from './goals'
@@ -524,6 +525,7 @@ function App() {
   const stoneRef = useRef<HTMLDivElement>(null)
   const legsRef = useRef<HTMLDivElement>(null)
   const musicRef = useRef<HTMLAudioElement>(null)
+  const homeMusicRef = useRef<HTMLAudioElement>(null)
   const language: Language = navigator.language.toLowerCase().startsWith('uk') ? 'uk' : 'en'
   const text = translations[language]
 
@@ -532,15 +534,23 @@ function App() {
   }, [showLookScreen, lookStep, showBodyScreen, showGoalScreen, showPlayerScreen])
 
   useEffect(() => {
-    if (showHomeScreen) prepareStoneSound()
+    if (!showHomeScreen) return
+    stoneSound.prepare()
+    pickSound.prepare()
   }, [showHomeScreen])
 
   /** Every move of the Inventory, up, down or to its other window, sounds like sliding stone. */
   function moveInventory(view: 'closed' | 'wardrobe' | 'storage') {
     // Who turned the music off wants it quiet.
-    if (musicEnabled) void playStoneSound()
+    if (musicEnabled) void stoneSound.play()
     setShowInventory(view !== 'closed')
     setShowStorage(view === 'storage')
+  }
+
+  /** Puts a garment on, or takes it off. */
+  function pickGarment(garment: GarmentId) {
+    if (musicEnabled) void pickSound.play()
+    setWorn((now) => (now.includes(garment) ? now.filter((other) => other !== garment) : [...now, garment]))
   }
 
   function showPrototypeMessage(message: string) {
@@ -702,6 +712,8 @@ function App() {
     if (audio) {
       audio.currentTime = 0
     }
+    // The main screen has music of its own. It starts straight from this touch, or a phone would not allow it.
+    if (musicEnabled) void homeMusicRef.current?.play().catch(handleMusicError)
     setJourneyStarted(true)
     setShowHomeScreen(true)
     setShowStatsScreen(false)
@@ -718,6 +730,14 @@ function App() {
         onError={() => showPrototypeMessage(text.musicPlaybackError)}
         preload="auto"
         src={backgroundMusic}
+      />
+      {/* Loaded only when the main screen is near. */}
+      <audio
+        ref={homeMusicRef}
+        loop
+        onError={() => showPrototypeMessage(text.musicPlaybackError)}
+        preload={showStatsScreen || showHomeScreen ? 'auto' : 'none'}
+        src={homeMusic}
       />
       <section
         className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showHairScreen ? ' auth-card--hair' : ''}${showFaceScreen && !showBodyScreen ? ' auth-card--face' : ''}${showBodyScreen ? ' auth-card--body' : ''}${showBodyScreen && !showGoalScreen && !showHomeScreen ? ' auth-card--build' : ''}${showHomeScreen && !showPlayerScreen ? ' auth-card--home' : ''}${showInventory ? ' auth-card--inventory' : ''}${showGoalScreen || showPlayerScreen ? ' auth-card--goal' : ''}${showStatsScreen || showPlayerScreen ? ' auth-card--stats' : ''}${sceneSettled ? ' auth-card--settled' : ''}`}
@@ -844,7 +864,7 @@ function App() {
                       data-place={showStorage ? `cell-${index}` : garment}
                       aria-label={text[garment]}
                       aria-pressed={worn.includes(garment)}
-                      onClick={() => setWorn((now) => (now.includes(garment) ? now.filter((other) => other !== garment) : [...now, garment]))}
+                      onClick={() => pickGarment(garment)}
                     />
                   ))}
                 </div>
