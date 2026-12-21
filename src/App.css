@@ -856,6 +856,33 @@
   stroke-width: 1.5px;
 }
 
+/* The slider of the legs stands beside them, as the 3D view places it (see
+   placeBesideLegs); until it has loaded it is not there. */
+.leg-length {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: -100px;
+  width: 44px;
+  height: 200px;
+  margin-left: -22px;
+  container-type: size;
+  transition: opacity 250ms ease;
+}
+
+.leg-length[inert] {
+  opacity: 0;
+}
+
+/* A sideways slider turned upright: up for longer legs. */
+.leg-length .body-panel__slider {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100cqh;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+
 .body-panel {
   display: grid;
   gap: 8px;

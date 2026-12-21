@@ -182,6 +182,7 @@ const translations = {
     darkBrownEyes: 'Dark brown',
     bodyBuild: 'Build',
     height: 'Height',
+    legs: 'Leg length',
     weight: 'Weight',
     muscle: 'Muscle',
     shoulders: 'Shoulders',
@@ -368,6 +369,7 @@ const translations = {
     darkBrownEyes: 'Темно-карі',
     bodyBuild: 'Статура',
     height: 'Зріст',
+    legs: 'Довжина ніг',
     weight: 'Вага',
     muscle: 'М’язи',
     shoulders: 'Плечі',
@@ -453,6 +455,8 @@ function AppleIcon() {
 /** Screens with the framed portrait, in order. Nothing on them is compulsory. */
 /** The sections under the steps of the main screen, from left to right. */
 const HOME_TABS = ['player', 'quests', 'inventory', 'library'] as const
+/** The body sliders that leave the legs in the view (see FOCUS in CharacterPortrait3D.tsx). */
+const SLIDERS_WITH_LEGS: readonly BodySliderId[] = ['height', 'weight', 'muscle']
 
 const LOOK_STEPS = ['type', 'hair', 'colours', 'face'] as const
 
@@ -518,6 +522,7 @@ function App() {
   const [notice, setNotice] = useState('')
   /** Holder of what the 3D view keeps on the stone: the knife on the arch, the name on the steps. */
   const stoneRef = useRef<HTMLDivElement>(null)
+  const legsRef = useRef<HTMLDivElement>(null)
   const musicRef = useRef<HTMLAudioElement>(null)
   const language: Language = navigator.language.toLowerCase().startsWith('uk') ? 'uk' : 'en'
   const text = translations[language]
@@ -656,7 +661,7 @@ function App() {
     else setShowLookScreen(false)
   }
 
-  function handleBodySliderChange(id: BodySliderId, value: number) {
+  function handleBodySliderChange(id: BodySliderId | 'legs', value: number) {
     setBodySliders((values) => ({ ...values, [id]: value }))
   }
 
@@ -797,6 +802,7 @@ function App() {
                   garments={GARMENTS[selectedGender]}
                   nichesRef={nichesRef}
                   stoneRef={stoneRef}
+                  legsRef={legsRef}
                   appearance={appearance}
                 />
               </div>
@@ -911,9 +917,25 @@ function App() {
                   {showGoalScreen ? (
                     <BackButton label={text.back} onClick={showStatsScreen ? handleStatsBack : handleGoalBack} />
                   ) : (
-                    <div ref={stoneRef} className="stone-back">
-                      <BackButton label={text.back} onClick={() => setShowBodyScreen(false)} />
-                    </div>
+                    <>
+                      <div ref={stoneRef} className="stone-back">
+                        <BackButton label={text.back} onClick={() => setShowBodyScreen(false)} />
+                      </div>
+                      {/* Away while the camera is close to a part above the legs. */}
+                      <div ref={legsRef} className="leg-length" inert={!SLIDERS_WITH_LEGS.includes(bodyPart)}>
+                        <input
+                          className="body-panel__slider"
+                          type="range"
+                          min={-1}
+                          max={1}
+                          step={0.02}
+                          value={bodySliders.legs}
+                          aria-label={text.legs}
+                          aria-orientation="vertical"
+                          onChange={(event) => handleBodySliderChange('legs', Number(event.target.value))}
+                        />
+                      </div>
+                    </>
                   )}
                 </>
               )}

@@ -1,4 +1,5 @@
 import type * as ThreeModule from 'three'
+import type { LegLength } from './legLength'
 
 type Three = typeof ThreeModule
 type Range = readonly [number, number]
@@ -113,8 +114,11 @@ function startTween(tween: Tween, to: number) {
   tween.age = 0
 }
 
-export function createStance(THREE: Three, model: ThreeModule.Object3D, body: ThreeModule.SkinnedMesh): Stance | undefined {
+export function createStance(THREE: Three, model: ThreeModule.Object3D, body: ThreeModule.SkinnedMesh, legLength?: LegLength): Stance | undefined {
   const { clamp, lerp } = THREE.MathUtils
+  // The body is measured in its rest shape; longer or shorter legs move its parts up or down.
+  const stretchOf = (bone: Bone) => legLength?.stretchOf(bone) ?? 1
+  const toRest = (height: number) => legLength?.toRest(height) ?? height
   const find = (name: string) => model.getObjectByName(name)
 
   // Everything is worked out in the model's own space: +Y up, +Z forward, and
@@ -444,11 +448,16 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
       // Into the rest shape, where the surface was measured, and back.
       const moved = turnOf(bone).multiply(turn.clone().invert())
       const now = placeOf(bone)
-      point.sub(now).applyQuaternion(moved.clone().invert()).add(place)
+      const stretch = stretchOf(bone)
+      point.sub(now).applyQuaternion(moved.clone().invert())
+      point.y /= stretch
+      point.add(place)
       // Above its joint the thigh no longer shapes the body; that is the hip's part.
       const above = bone === leg.thigh ? Math.max(point.y - place.y, 0) : 0
       point.x = side * Math.max(point.x * side, hipSurface(point.y, point.z) + clearance - above)
-      point.sub(place).applyQuaternion(moved).add(now)
+      point.sub(place)
+      point.y *= stretch
+      point.applyQuaternion(moved).add(now)
     }
     return (point.x - before) * side
   }
@@ -488,11 +497,11 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
     const shoulder = placeOf(upperarm)
     const sway = 0.012 * Math.sin(time * 1.1 + side)
     const shoulderX = shoulder.x * side
-    const elbowRoom = widthBetween(shoulder.y - upper - 0.03, shoulder.y - upper * 0.75) + hipX * side + lerp(0.048, 0.085, fat) + PROUD_ELBOWS * proud
+    const elbowRoom = widthBetween(toRest(shoulder.y - upper - 0.03), toRest(shoulder.y - upper * 0.75)) + hipX * side + lerp(0.048, 0.085, fat) + PROUD_ELBOWS * proud
     const out = clamp(Math.asin(clamp((elbowRoom - shoulderX) / upper, 0, 0.8)), 0.1, 0.9) + sway
     const elbowX = shoulderX + Math.sin(out) * upper
     const wristY = shoulder.y - upper - lower
-    const handRoom = widthBetween(wristY - 0.14, wristY + 0.1) + hipX * side + 0.035
+    const handRoom = widthBetween(toRest(wristY - 0.14), toRest(wristY + 0.1)) + hipX * side + 0.035
     let lowOut = clamp(Math.asin(clamp((handRoom - elbowX) / lower, -0.1, 0.8)), -0.06, out + 0.25) + sway
 
     aim(upperarm, lowerarm, new THREE.Vector3(side * Math.sin(out), -Math.cos(out), -0.07).normalize())
@@ -541,8 +550,9 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
     const { side, upperarm, lowerarm, hand, upper, lower } = arm
     const pelvisBack = pelvisTurn.clone().invert()
     /** To and from the upright hips, where the surface was measured. */
-    const toHip = (place: ThreeModule.Vector3) => place.sub(pelvisPlace).applyQuaternion(pelvisBack).add(restPelvis)
-    const fromHip = (place: ThreeModule.Vector3) => place.sub(restPelvis).applyQuaternion(pelvisTurn).add(pelvisPlace)
+    const upright = new THREE.Vector3(1, stretchOf(pelvis as Bone), 1)
+    const toHip = (place: ThreeModule.Vector3) => place.sub(pelvisPlace).applyQuaternion(pelvisBack).divide(upright).add(restPelvis)
+    const fromHip = (place: ThreeModule.Vector3) => place.sub(restPelvis).multiply(upright).applyQuaternion(pelvisTurn).add(pelvisPlace)
     const onSurface = (y: number, z: number, clearance: number) =>
       new THREE.Vector3(side * (hipSurface(y, z) + clearance), y, z)
 
@@ -621,10 +631,11 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
           .add(step.set(0, 0, leg.side === firstLeg ? -FOOT_STEP / 2 : FOOT_STEP / 2)),
       )
       // As high as both legs allow: the standing one is then almost straight.
+      const lengths = legs.map((leg) => ({ upper: leg.upper * stretchOf(leg.thigh), lower: leg.lower * stretchOf(leg.calf) }))
       const heights = legs.map((leg, i) => {
         const hip = placeOf(leg.thigh).sub(placeOf(pelvis)).applyQuaternion(tilt)
         const across = Math.hypot(hips.x + hip.x - feet[i].x, hips.z + hip.z - feet[i].z)
-        return feet[i].y + Math.sqrt(((leg.upper + leg.lower) * LEG_REACH) ** 2 - across ** 2) - hip.y
+        return feet[i].y + Math.sqrt(((lengths[i].upper + lengths[i].lower) * LEG_REACH) ** 2 - across ** 2) - hip.y
       })
       const softness = 0.008
       hips.y = -softness * Math.log(heights.reduce((sum, height) => sum + Math.exp(-(height - restPelvis.y) / softness), 0)) + restPelvis.y
@@ -644,7 +655,7 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
 
       legs.forEach((leg, i) => {
         const hip = placeOf(leg.thigh)
-        const knee = bendPoint(hip, feet[i], leg.upper, leg.lower, new THREE.Vector3(leg.side * 0.22, 0, 1))
+        const knee = bendPoint(hip, feet[i], lengths[i].upper, lengths[i].lower, new THREE.Vector3(leg.side * 0.22, 0, 1))
         aim(leg.thigh, leg.calf, knee.sub(hip).normalize())
         aim(leg.calf, leg.foot, feet[i].clone().sub(placeOf(leg.calf)).normalize())
         setTurn(leg.foot, leg.footTurn.clone().premultiply(turnAbout(0, 1, 0, leg.side * (TOES_OUT + PROUD_TOES * proud))))
@@ -666,7 +677,7 @@ export function createStance(THREE: Three, model: ThreeModule.Object3D, body: Th
           chain.forEach((bone, i) => bone.quaternion.copy(hanging[i].slerp(bone.quaternion, onHip)))
         }
       }
-      return hips.y - restPelvis.y
+      return hips.y - restPelvis.y - (legLength?.rise() ?? 0)
     },
     restore() {
       for (const { bone, turn, place } of posed) {

@@ -27,7 +27,8 @@ export const BODY_SLIDERS: readonly BodySlider[] = [
 ]
 
 export type BodySliderId = BodySlider['id']
-export type BodySliderValues = Record<BodySliderId, number>
+/** `legs` has a slider of its own beside the figure: see legLength.ts. */
+export type BodySliderValues = Record<BodySliderId | 'legs', number>
 
 /** The furthest a random body moves a slider. */
 const RANDOM_LIMIT = 0.9
@@ -43,6 +44,7 @@ export function randomBody(): BodySliderValues {
     waist: near(),
     hips: near(),
     breast: near(),
+    legs: near(),
   }
 }
 
@@ -54,6 +56,7 @@ export const DEFAULT_BODY_SLIDERS: BodySliderValues = {
   waist: 0,
   hips: 0,
   breast: 0,
+  legs: 0,
 }
 
 /** Model scale at the ends of the height slider. */
@@ -124,6 +127,8 @@ export type BodyAppearance = {
   eyeColor: string | null
   /** Uniform model scale, 1 is the default height. */
   scale: number
+  /** Length of the legs at the same height, -1 to 1: see legLength.ts. */
+  legs: number
   /** How far the arms make room for a wide body, 0 to 1. */
   armSpread: number
   /** Shape key name to strength (0 to 1). */
@@ -154,5 +159,5 @@ export function bodyAppearance(
   const brows = HAIR_COLORS.find((hair) => hair.id === browColorId)
   const browColor = brows ? (brows.color ?? brows.swatch) : hairColor
   const eyeColor = EYE_COLORS.find((eyes) => eyes.id === eyeColorId)?.color ?? null
-  return { skinColor, hairColor, browColor, eyeColor, scale: 1 + values.height * HEIGHT_RANGE, armSpread: heavy.body_fat, morphs }
+  return { skinColor, hairColor, browColor, eyeColor, scale: 1 + values.height * HEIGHT_RANGE, legs: values.legs, armSpread: heavy.body_fat, morphs }
 }

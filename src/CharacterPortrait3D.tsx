@@ -6,6 +6,7 @@ import { createEveningScene, loadArch } from './eveningScene'
 import { CELLS_RATIO, loadStoneCells, type StoneCells } from './stoneCells'
 import { loadStoneWardrobe, type StoneWardrobe, type WardrobePlace } from './stoneWardrobe'
 import { createShaper } from './shapedMesh'
+import { createLegLength } from './legLength'
 import { createLegPress } from './legPress'
 import { createStance } from './stance'
 import { createUnderwear } from './underwear'
@@ -65,6 +66,8 @@ type CharacterPortrait3DProps = {
    * arch, or on the steps, with which it also grows and shrinks, when `resting`.
    */
   stoneRef?: RefObject<HTMLElement | null>
+  /** Full-body view only: an element of the page that is kept beside the legs of the figure, from the hips to the ground. */
+  legsRef?: RefObject<HTMLElement | null>
   /** Colours, height, face and body shape. Changes apply without reloading. */
   appearance?: BodyAppearance
 }
@@ -140,6 +143,9 @@ const STEPS_DROP = 0.322
 const STEPS_SCALE = 260
 /** CSS pixels the element on the stone keeps from the sides and the controls. */
 const STONE_MARGIN = 34
+/** Metres from the middle to the element beside the legs, for a slim and for the heaviest body, and how high it reaches. */
+const LEGS_SIDE = [0.35, 0.45] as const
+const LEGS_TOP = 0.74
 /** Metres across the close-up, whatever the shape of the view. */
 const CLOSE_UP_WIDTH = 0.36
 /** Height of the head in the close-up, from the top (0) to the bottom (1). */
@@ -369,6 +375,7 @@ export function CharacterPortrait3D({
   garments = NO_GARMENTS,
   nichesRef,
   stoneRef,
+  legsRef,
   appearance,
 }: CharacterPortrait3DProps) {
   const hostRef = useRef<HTMLSpanElement>(null)
@@ -652,6 +659,19 @@ export function CharacterPortrait3D({
         element.style.top = `${y.toFixed(1)}px`
       }
 
+      /** Keeps the page's element beside the legs: a little further out beside a heavy body. */
+      function placeBesideLegs() {
+        const element = legsRef?.current
+        if (!element) return
+        const { clientWidth: width, clientHeight: height } = container
+        const x = THREE.MathUtils.lerp(LEGS_SIDE[0], LEGS_SIDE[1], appearanceRef.current?.morphs.body_fat ?? 0)
+        const top = ((1 - stonePoint.set(x, LEGS_TOP, 0).project(camera).y) / 2) * height
+        stonePoint.set(x, 0, 0).project(camera)
+        element.style.left = `${(((stonePoint.x + 1) / 2) * width).toFixed(1)}px`
+        element.style.top = `${top.toFixed(1)}px`
+        element.style.height = `${(((1 - stonePoint.y) / 2) * height - top).toFixed(1)}px`
+      }
+
       // Meshes with face shape keys: the body carries the animation, the
       // eyelashes and eyebrows copy its values by shape key name.
       const morphMeshes: InstanceType<typeof THREE.Mesh>[] = []
@@ -687,7 +707,8 @@ export function CharacterPortrait3D({
         .filter((index): index is number => index !== undefined)
 
       const lidGap = createLidGap(THREE, body)
-      const stance = isFullBody && body instanceof THREE.SkinnedMesh ? createStance(THREE, model, body) : undefined
+      const legLength = isFullBody ? createLegLength(THREE, model) : undefined
+      const stance = isFullBody && body instanceof THREE.SkinnedMesh ? createStance(THREE, model, body, legLength) : undefined
 
       // Upper arms, with the direction (about the depth axis) that lifts each one.
       const arms = [
@@ -902,6 +923,7 @@ export function CharacterPortrait3D({
         // Another style may have been chosen while this one was loading.
         if (disposed || url !== hairUrlRef.current || hair === wornHair) return
         if (shape) hair.applyShape?.(shape)
+        legLength?.adopt()
         for (const mesh of wornHair.meshes) mesh.visible = false
         for (const mesh of hair.meshes) mesh.visible = true
         wornHair = hair
@@ -1105,6 +1127,8 @@ export function CharacterPortrait3D({
           const progress = prefersReducedMotion ? Number(closeUpRef.current) : closeUpProgress
           const fat = shownMorphs?.body_fat ?? looks?.morphs.body_fat ?? 0
           const strength = shownMorphs?.body_muscleUp ?? looks?.morphs.body_muscleUp ?? 0
+          legLength?.set(looks?.legs ?? 0)
+          legLength?.place()
           bodyLift = stance?.apply(easeInOut(progress), fat, strength) ?? 0
           if (stance) legPress?.set(stance.hipsMiddle, stance.kneesMiddle, fat)
           const back = prefersReducedMotion ? Number(stepBackRef.current) : stepBackProgress
@@ -1166,10 +1190,12 @@ export function CharacterPortrait3D({
         backdropKept = canKeepBackdrop()
         wardrobe?.draw(renderer, container.clientWidth, container.clientHeight, backdropKept ? 'keep' : 'live')
         if (isFullBody) placeOnStone()
+        placeBesideLegs()
         placeNiches()
         // Like the blink, the lift must not be there when the mixer runs again.
         for (const { bone, animated } of arms) bone.quaternion.copy(animated)
         stance?.restore()
+        legLength?.restore()
         for (const [index, value] of animated) bodyInfluences[index] = value
       }
 
@@ -1191,6 +1217,7 @@ export function CharacterPortrait3D({
           console.warn('A garment could not be put on.', error)
         }
         if (disposed) return
+        legLength?.adopt()
         hairOverShirt.value = wornRef.current.includes('shirt') ? HAIR_OVER_SHIRT : 0
         stance?.measure(clothes.worn())
         swaySteps = undefined
@@ -1363,7 +1390,7 @@ export function CharacterPortrait3D({
       pictureLoader?.dispose()
       setIsReady(false)
     }
-  }, [modelUrl, partnerSide, framing, stoneRef, nichesRef, restarts])
+  }, [modelUrl, partnerSide, framing, stoneRef, legsRef, nichesRef, restarts])
 
   return (
     <span
