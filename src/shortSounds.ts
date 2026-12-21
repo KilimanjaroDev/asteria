@@ -6,6 +6,13 @@ const FADE = 0.06
 
 /** All sounds share one, made at the first touch. */
 let context: AudioContext | undefined
+export const audioContext = () => (context ??= new AudioContext())
+
+/** How loud the player wants the effects, 0 to 1. */
+let strength = 1
+export function setEffectsStrength(wanted: number) {
+  strength = wanted
+}
 
 /** A short sound. It goes through Web Audio, because on phones an <audio> element often starts too late for one. */
 function createSound(url: string, loudness: number) {
@@ -29,8 +36,9 @@ function createSound(url: string, loudness: number) {
 
   /** Call it straight from a touch: browsers allow sound only then. */
   async function play() {
+    if (strength === 0) return
     try {
-      const speaker = (context ??= new AudioContext())
+      const speaker = audioContext()
       const awake = speaker.state === 'running' ? undefined : speaker.resume()
       prepare()
       sound ??= bytes?.then((data) => speaker.decodeAudioData(data.slice(0)))
@@ -43,7 +51,7 @@ function createSound(url: string, loudness: number) {
         playing.source.stop(now + FADE)
       }
       const source = new AudioBufferSourceNode(speaker, { buffer })
-      const volume = new GainNode(speaker, { gain: loudness })
+      const volume = new GainNode(speaker, { gain: loudness * strength })
       source.connect(volume).connect(speaker.destination)
       source.start()
       const mine = { source, volume }

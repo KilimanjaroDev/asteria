@@ -1,4 +1,5 @@
 import type * as ThreeModule from 'three'
+import { createDrape } from './drape'
 import { createIvy } from './ivy'
 import { createNightStars } from './nightStars'
 import { createTorch } from './torch'
@@ -14,7 +15,7 @@ type Three = typeof ThreeModule
  */
 export type EveningScene = {
   /**
-   * Moves the stars, the torch and the wind in the ivy on; without it they stand still. `closeUp`:
+   * Moves the stars, the torch and the wind in the ivy and the cloth on; without it they stand still. `closeUp`:
    * how far the camera is from the full figure (0) to the face (1).
    */
   update: (deltaSeconds: number, camera: ThreeModule.PerspectiveCamera, closeUp: number) => void
@@ -213,6 +214,7 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene, arch?
   }
 
   const ivy = arch && keep(createIvy(THREE, scene, arch, 'arch'))
+  const drape = arch && keep(createDrape(THREE, scene))
 
   // Soft shadow under the feet.
   const shadow = addPicture(
@@ -254,6 +256,7 @@ export function createEveningScene(THREE: Three, scene: ThreeModule.Scene, arch?
       stars.update(deltaSeconds, camera)
       torch?.update(deltaSeconds, camera, closeUp)
       ivy?.update(deltaSeconds)
+      drape?.update(deltaSeconds)
     },
     refreshShadow: () => {
       keyLight.shadow.needsUpdate = true

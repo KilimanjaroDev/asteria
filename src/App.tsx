@@ -4,7 +4,9 @@ import coupleImage from '../img/couple_1.jpeg'
 import characterArtImage from '../img/couple_3.jpeg'
 import backgroundMusic from '../sounds/main_1.mp3'
 import homeMusic from '../sounds/main_2.mp3'
-import { pickSound, stoneSound } from './shortSounds'
+import { SettingsDialog } from './SettingsDialog'
+import { pickSound, setEffectsStrength, stoneSound } from './shortSounds'
+import { loadSoundSettings, saveSoundSettings, setMusicStrength, strengthOf, type SoundSettings } from './soundSettings'
 import { CharacterPortrait3D } from './CharacterPortrait3D'
 import { PathEmblem } from './PathEmblem'
 import { GOALS, type GoalId } from './goals'
@@ -201,6 +203,11 @@ const translations = {
     harmony: 'Inner harmony',
     pathOf: 'Path of the',
     homeTabs: 'Sections',
+    settings: 'Settings',
+    music: 'Music',
+    effects: 'Sound effects',
+    turnOn: 'turn on',
+    turnOff: 'turn off',
     inventoryTab: 'Inventory',
     storage: 'Things that are not worn',
     shirt: 'Linen shirt',
@@ -388,6 +395,11 @@ const translations = {
     harmony: 'Внутрішня гармонія',
     pathOf: 'Шлях',
     homeTabs: 'Розділи',
+    settings: 'Налаштування',
+    music: 'Музика',
+    effects: 'Ефекти',
+    turnOn: 'увімкнути',
+    turnOff: 'вимкнути',
     inventoryTab: 'Інвентар',
     storage: 'Речі, які не вдягнені',
     shirt: 'Полотняна сорочка',
@@ -463,7 +475,9 @@ const LOOK_STEPS = ['type', 'hair', 'colours', 'face'] as const
 
 function App() {
   const [passwordVisible, setPasswordVisible] = useState(false)
-  const [musicEnabled, setMusicEnabled] = useState(true)
+  const [sound, setSound] = useState(loadSoundSettings)
+  const [showSettings, setShowSettings] = useState(false)
+  const musicEnabled = sound.isMusicOn && sound.music > 0
   const [journeyStarted, setJourneyStarted] = useState(false)
   const [isRegistering, setIsRegistering] = useState(false)
   const [showNameScreen, setShowNameScreen] = useState(false)
@@ -534,22 +548,31 @@ function App() {
   }, [showLookScreen, lookStep, showBodyScreen, showGoalScreen, showPlayerScreen])
 
   useEffect(() => {
+    applySound(loadSoundSettings())
+  }, [])
+
+  useEffect(() => {
     if (!showHomeScreen) return
     stoneSound.prepare()
     pickSound.prepare()
   }, [showHomeScreen])
 
+  function applySound({ music, effects, isMusicOn, isEffectsOn }: SoundSettings) {
+    setEffectsStrength(strengthOf(effects, isEffectsOn))
+    // Silent music is paused, and keeps its level for later.
+    for (const { current } of [musicRef, homeMusicRef]) if (current && isMusicOn && music > 0) setMusicStrength(current, strengthOf(music, true))
+  }
+
   /** Every move of the Inventory, up, down or to its other window, sounds like sliding stone. */
   function moveInventory(view: 'closed' | 'wardrobe' | 'storage') {
-    // Who turned the music off wants it quiet.
-    if (musicEnabled) void stoneSound.play()
+    void stoneSound.play()
     setShowInventory(view !== 'closed')
     setShowStorage(view === 'storage')
   }
 
   /** Puts a garment on, or takes it off. */
   function pickGarment(garment: GarmentId) {
-    if (musicEnabled) void pickSound.play()
+    void pickSound.play()
     setWorn((now) => (now.includes(garment) ? now.filter((other) => other !== garment) : [...now, garment]))
   }
 
@@ -565,27 +588,32 @@ function App() {
     showPrototypeMessage(text.musicPlaybackError)
   }
 
-  function startBackgroundMusic(force = false) {
+  function startBackgroundMusic() {
     const audio = musicRef.current
+    applySound(sound)
 
-    if (!audio || (!musicEnabled && !force) || journeyStarted || !audio.paused) {
+    if (!audio || !musicEnabled || journeyStarted || !audio.paused) {
       return
     }
 
     void audio.play().catch(handleMusicError)
   }
 
+  /** Straight from the touch, or a phone would not let the music start again. */
+  function changeSound(change: Partial<SoundSettings>) {
+    const next = { ...sound, ...change }
+    setSound(next)
+    saveSoundSettings(next)
+    applySound(next)
+    const audio = (journeyStarted ? homeMusicRef : musicRef).current
+    if (!next.isMusicOn || next.music === 0) audio?.pause()
+    else if (audio?.paused) void audio.play().catch(handleMusicError)
+  }
+
+  /** The button of the first screen silences everything; the settings of the main screen part music and effects. */
   function handleMusicToggle() {
-    const audio = musicRef.current
-
-    if (musicEnabled) {
-      audio?.pause()
-      setMusicEnabled(false)
-      return
-    }
-
-    setMusicEnabled(true)
-    startBackgroundMusic(true)
+    const isOn = !musicEnabled
+    changeSound({ isMusicOn: isOn, isEffectsOn: isOn, ...(isOn && sound.music === 0 ? { music: 1 } : {}) })
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -713,6 +741,7 @@ function App() {
       audio.currentTime = 0
     }
     // The main screen has music of its own. It starts straight from this touch, or a phone would not allow it.
+    applySound(sound)
     if (musicEnabled) void homeMusicRef.current?.play().catch(handleMusicError)
     setJourneyStarted(true)
     setShowHomeScreen(true)
@@ -776,6 +805,26 @@ function App() {
                     </p>
                   </header>
                 </div>
+              )}
+              {showHomeScreen && !showPlayerScreen && !showInventory && (
+                <button type="button" className="settings-button" aria-label={text.settings} aria-haspopup="dialog" onClick={() => setShowSettings(true)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path
+                      fillRule="evenodd"
+                      d="M10.300 1.500H13.700L14.300 4.500 16.300 5.300 18.800 3.600 21.200 6 19.500 8.500 20.300 10.500 22.500 10.900V13.700L20.300 14.300 19.500 16.300 20.400 18.800 18 21.200 15.500 19.500 13.500 20.300 12.900 22.500H10.300L9.700 20.300 7.700 19.500 5.200 20.400 2.800 18 4.500 15.500 3.700 13.500 1.500 12.900V10.300L3.700 9.700 4.500 7.700 3.600 5.200 6 2.800 8.500 4.500 9.700 4ZM12 8A4 4 0 1 0 12 16 4 4 0 1 0 12 8Z"
+                    />
+                  </svg>
+                </button>
+              )}
+              {showSettings && (
+                <SettingsDialog
+                  sound={sound}
+                  language={language}
+                  labels={text}
+                  onChange={changeSound}
+                  onEffectsSet={() => void pickSound.play()}
+                  onClose={() => setShowSettings(false)}
+                />
               )}
               {showHomeScreen && !showPlayerScreen && (
                 <nav className="home-tabs" aria-label={text.homeTabs} inert={showInventory}>
