@@ -1,4 +1,6 @@
 import type * as ThreeModule from 'three'
+import shirtPicture from '../img/clothes/shirt.webp'
+import trousersPicture from '../img/clothes/trousers.webp'
 import { ARCH_BRIGHTNESS } from './eveningScene'
 import { createIvy } from './ivy'
 import { CELLS_PAINT } from './stoneCells'
@@ -12,6 +14,8 @@ const NICHES: Record<GarmentId, { x: number; y: number; width: number; height: n
   shirt: { x: 0, y: 1.02, width: 0.34, height: 0.87 },
   trousers: { x: 0.405, y: 0.595, width: 0.26, height: 0.98 },
 }
+/** The clothes in the Inventory are drawn pictures; on the figure they are cloth. */
+const PICTURES: Record<GarmentId, string> = { shirt: shirtPicture, trousers: trousersPicture }
 /** The cells of the second window, from the top left one on, row by row. */
 const CELL_COLUMNS = [-0.4215, -0.1405, 0.1405, 0.4215] as const
 const CELL_ROWS = 5
@@ -22,11 +26,11 @@ const WINDOWS = { left: [-0.374, 2.237, -0.045], middle: [0, 2.46, 0.003], right
 /** The windows in the arch over the second window: the left one is the way back. */
 const ARCH_WINDOWS = { left: [-0.31, 1.86, -0.002], rose: [0, 2.235, -0.004], right: [0.31, 1.855, -0.004] } as const
 const ARCH_WINDOW_SIZE = 0.24
-/** Depth of the back of a niche, and the part of its width and height that a thing takes. */
-const NICHE_BACK = -0.17
-const NICHE_FILL = 0.88
-/** Things are pressed flatter than they are, as if hung on the wall. */
-const FLATNESS = 0.55
+/** Depth at which a picture hangs: a little before the back of the niche, so that its shadow falls on the stone. */
+const PICTURE_DEPTH = -0.13
+/** The part of the width and height that a picture takes: of a niche of the first window, and of a cell. */
+const NICHE_FILL = 0.98
+const CELL_FILL = 0.88
 /** Light left on a garment that is taken off. */
 const OFF_SHADE = 0.3
 
@@ -68,8 +72,8 @@ export type StoneWardrobe = Warmable & {
   update: (deltaSeconds: number, shown: boolean, storage: boolean) => void
   /** Draws the wardrobe over the finished frame, or over the kept picture of it (see Backdrop). */
   draw: (renderer: ThreeModule.WebGLRenderer, width: number, height: number, backdrop: Backdrop) => void
-  /** Hangs a garment in its niche, and a copy for the second window. */
-  hang: (id: GarmentId, garment: ThreeModule.Mesh) => void
+  /** Hangs the picture of a garment in its niche, and a copy for the second window. */
+  hang: (id: GarmentId) => Promise<void>
   /** Lights the garments that are on; the others hang in the shade, and lie in the second window. */
   mark: (worn: readonly GarmentId[]) => void
   /** A niche, a cell or a round window on the screen, in CSS pixels. */
@@ -242,14 +246,18 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
   const refreshShadows = () => {
     staleShadows.add('wardrobe').add('storage')
   }
-  const hung = new Map<GarmentId, { material: ThreeModule.MeshStandardMaterial; color: ThreeModule.Color; stored: ThreeModule.Mesh }>()
+  const hung = new Map<GarmentId, { material: ThreeModule.MeshBasicMaterial; stored: ThreeModule.Mesh; ratio: number }>()
 
-  /** Fits a thing into a niche, against its back. */
-  function fitInto(thing: ThreeModule.Mesh, { x, y, width, height }: Box) {
-    const size = thing.geometry.boundingBox?.getSize(new THREE.Vector3()) ?? new THREE.Vector3(1, 1, 1)
-    const scale = Math.min(width / size.x, height / size.y) * NICHE_FILL
-    thing.scale.set(scale, scale, scale * FLATNESS)
-    thing.position.set(x, y, NICHE_BACK + (size.z / 2) * scale * FLATNESS + 0.01)
+  let isDisposed = false
+  const pictureLoader = new THREE.TextureLoader()
+  const pictureShape = new THREE.PlaneGeometry(1, 1)
+  disposables.push(pictureShape)
+
+  /** Fits a picture into a niche or a cell, whole and in its own proportions. */
+  function fitInto(thing: ThreeModule.Mesh, ratio: number, { x, y, width, height }: Box, fill: number) {
+    const tall = Math.min(width / ratio, height) * fill
+    thing.scale.set(tall * ratio, tall, 1)
+    thing.position.set(x, y, PICTURE_DEPTH)
   }
 
   function drawView(renderer: ThreeModule.WebGLRenderer, view: View, x: number, y: number, width: number, height: number) {
@@ -319,30 +327,34 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
       renderer.setViewport(0, 0, width, height)
       renderer.autoClear = true
     },
-    hang(id, garment) {
-      garment.geometry.computeBoundingBox()
-      const material = garment.material as ThreeModule.MeshStandardMaterial
-      const stored = new THREE.Mesh(garment.geometry, material.clone())
-      for (const thing of [garment, stored]) {
-        thing.castShadow = true
-        thing.receiveShadow = true
-        disposables.push(thing.geometry, thing.material as ThreeModule.Material)
-      }
-      fitInto(garment, NICHES[id])
+    async hang(id) {
+      const map = await pictureLoader.loadAsync(PICTURES[id])
+      if (isDisposed) return map.dispose()
+      map.colorSpace = THREE.SRGBColorSpace
+      map.anisotropy = 4
+      // The colours stay as they were drawn, whatever the light; what is quite clear casts no shadow.
+      const material = new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.02, depthWrite: false, toneMapped: false })
+      const garment = new THREE.Mesh(pictureShape, material)
+      const stored = new THREE.Mesh(pictureShape, material.clone())
+      garment.castShadow = true
+      stored.castShadow = true
+      disposables.push(map, material, stored.material)
+      const ratio = map.image.width / map.image.height
+      fitInto(garment, ratio, NICHES[id], NICHE_FILL)
       views.wardrobe.add(garment)
       views.storage.add(stored)
-      hung.set(id, { material, color: material.color.clone(), stored })
+      hung.set(id, { material, stored, ratio })
       refreshShadows()
     },
     mark(worn) {
-      for (const [id, { material, color, stored }] of hung) {
-        material.color.copy(color).multiplyScalar(worn.includes(id) ? 1 : OFF_SHADE)
+      for (const [id, { material, stored }] of hung) {
+        material.color.setScalar(worn.includes(id) ? 1 : OFF_SHADE)
         stored.visible = !worn.includes(id)
       }
       // What is not worn fills the cells from the first one on; the page lists it the same way.
       GARMENT_IDS.filter((id) => hung.has(id) && !worn.includes(id)).forEach((id, index) => {
-        const stored = hung.get(id)?.stored
-        if (stored) fitInto(stored, cellBox(index))
+        const thing = hung.get(id)
+        if (thing) fitInto(thing.stored, thing.ratio, cellBox(index), CELL_FILL)
       })
       refreshShadows()
     },
@@ -359,6 +371,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
       return { left, top, width: right - left, height: bottom - top }
     },
     dispose() {
+      isDisposed = true
       for (const item of disposables) item.dispose()
       picture.value?.dispose()
       for (const map of Object.values(shadowMaps)) if (map !== keyLight.shadow.map) map?.dispose()

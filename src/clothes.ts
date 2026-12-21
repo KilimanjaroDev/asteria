@@ -72,8 +72,8 @@ export type Clothes = {
   prepareSway: (morphs: Record<string, number>) => { mesh: ThreeModule.SkinnedMesh; prepare: () => Float32Array | undefined }[]
   /** The clothes that are on: what the arms must keep clear of. */
   worn: () => ThreeModule.SkinnedMesh[]
-  /** A still copy of a garment for the wardrobe, in metres, its middle at the origin. */
-  still: (id: GarmentId) => Promise<ThreeModule.Mesh>
+  /** Loads a garment before it is worn, so that it goes on at once. */
+  fetch: (id: GarmentId) => Promise<void>
 }
 
 type Garment = {
@@ -81,7 +81,6 @@ type Garment = {
   applyShape: ReturnType<typeof createShaper>
   /** One for each skin vertex that the garment hides. */
   covers: Uint8Array
-  still: ThreeModule.Mesh
 }
 
 export function createClothes(
@@ -92,8 +91,6 @@ export function createClothes(
   wearer: 'woman' | 'man',
   underwear: Underwear,
   legPress: LegPress | undefined,
-  /** Runs `bake` while the figure lets its arms hang. */
-  withArmsDown: (bake: () => void) => void,
 ): Clothes {
   const covered = new THREE.BufferAttribute(new Float32Array(body.geometry.attributes.position.count), 1)
   body.geometry.setAttribute('covered', covered)
@@ -101,31 +98,6 @@ export function createClothes(
   let on: Garment[] = []
   let shape: Record<string, number> | undefined
   let wanted: readonly GarmentId[] = []
-
-  /** The garment as it hangs now, without its skeleton. */
-  function makeStill(mesh: ThreeModule.SkinnedMesh) {
-    const geometry = new THREE.BufferGeometry()
-    for (const name of ['normal', 'uv', 'color']) {
-      const attribute = mesh.geometry.getAttribute(name)
-      if (attribute) geometry.setAttribute(name, attribute.clone())
-    }
-    geometry.setIndex(mesh.geometry.index)
-    const place = mesh.geometry.attributes.position.clone()
-    const point = new THREE.Vector3()
-    withArmsDown(() => {
-      model.updateMatrixWorld(true)
-      mesh.skeleton.update()
-      for (let vertex = 0; vertex < place.count; vertex += 1) {
-        mesh.applyBoneTransform(vertex, point.fromBufferAttribute(place, vertex))
-        place.setXYZ(vertex, point.x, point.y, point.z)
-      }
-    })
-    geometry.setAttribute('position', place)
-    geometry.computeVertexNormals()
-    geometry.center()
-    const material = (mesh.material as ThreeModule.MeshStandardMaterial).clone()
-    return new THREE.Mesh(geometry, material)
-  }
 
   async function load(id: Cut): Promise<Garment> {
     const { scene: file } = await loader.loadAsync(garmentUrl(wearer, id))
@@ -163,7 +135,6 @@ export function createClothes(
     mesh.castShadow = true
     body.parent?.add(mesh)
     mesh.bind(new THREE.Skeleton(bones, inverses), mesh.bindMatrix)
-    const still = makeStill(mesh)
 
     const material = mesh.material as ThreeModule.MeshStandardMaterial
     material.side = THREE.DoubleSide
@@ -176,7 +147,7 @@ export function createClothes(
       if (id === 'trousers') legPress?.patch(shader)
     }
     material.customProgramCacheKey = () => `garment-${id}-${Boolean(legPress)}`
-    return { mesh, applyShape, covers, still }
+    return { mesh, applyShape, covers }
   }
 
   function get(id: Cut) {
@@ -215,10 +186,9 @@ export function createClothes(
     },
     prepareSway: (morphs) => on.map(({ mesh, applyShape }) => ({ mesh, prepare: () => applyShape.prepareSway(morphs) })),
     worn: () => on.map(({ mesh }) => mesh),
-    async still(id) {
+    async fetch(id) {
       // The tucked shirt is fetched along with the loose one, so that it is at hand when the trousers go on.
-      const [garment] = await Promise.all([get(id), ...(id === 'shirt' ? [get('shirt-tucked')] : [])])
-      return garment.still
+      await Promise.all([get(id), ...(id === 'shirt' ? [get('shirt-tucked')] : [])])
     },
   }
 }

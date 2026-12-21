@@ -155,8 +155,6 @@ const ARM_SPREAD = 0.26
 const TEXTURE_GAP = 50
 /** Seconds the main screen goes on behind the wardrobe after a garment is put on or taken off. */
 const DRESSING_SECONDS = 1
-/** Arms straight down (in the units of the spread), as clothes hang in the wardrobe. */
-const ARMS_DOWN = -0.9
 const NO_GARMENTS: readonly GarmentId[] = []
 /** How fast the figure turns to face the camera for the close-up (1/s). */
 const TURN_BACK_RATE = 3
@@ -528,11 +526,9 @@ export function CharacterPortrait3D({
             if (disposed) return loaded.dispose()
             wardrobe = loaded
             for (const id of garmentsRef.current) {
-              clothes
-                ?.still(id)
-                .then(async (still) => {
+              Promise.all([loaded.hang(id), clothes?.fetch(id)])
+                .then(async () => {
                   if (disposed) return
-                  loaded.hang(id, still)
                   loaded.mark(wornRef.current)
                   redrawRef.current?.()
                   await prepare({ ...loaded, rehearsal: () => [] })
@@ -722,11 +718,7 @@ export function CharacterPortrait3D({
       const underwear = body instanceof THREE.SkinnedMesh ? createUnderwear(THREE, body, skin, isWoman ? 'woman' : 'man', legPress) : undefined
       const clothes =
         stance && underwear && body instanceof THREE.SkinnedMesh
-          ? createClothes(THREE, loader, model, body, isWoman ? 'woman' : 'man', underwear, legPress, (bake) => {
-              spreadArms(ARMS_DOWN)
-              bake()
-              for (const { bone, animated } of arms) bone.quaternion.copy(animated)
-            })
+          ? createClothes(THREE, loader, model, body, isWoman ? 'woman' : 'man', underwear, legPress)
           : undefined
       if (isFullBody) {
         renderer.shadowMap.enabled = true
