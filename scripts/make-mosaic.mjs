@@ -16,6 +16,11 @@ const LEAD = 0.0026
 /** How far the glass goes on behind the stone. */
 const HIDDEN = 0.06
 
+/** It is the back wall of the furniture, not a window: darker than the stone, the pieces of a pane near to each other in colour. */
+const CALM = 0.5
+const GREY = 0.12
+const WALL_LIGHT = 0.5
+
 let seed = 1
 const random = () => {
   seed = (seed + 0x6d2b79f5) | 0
@@ -118,6 +123,25 @@ function cutPane(pane) {
 }
 
 const trees = PANES.map(cutPane)
+/** The mean colour of each pane, to which its pieces are drawn. */
+const means = trees.map((tree) => {
+  const colors = []
+  const visit = (node) => { if (node.cut) { visit(node.a); visit(node.b) } else colors.push(node.color) }
+  visit(tree)
+  return [0, 1, 2].map((i) => colors.reduce((sum, color) => sum + color[i], 0) / colors.length)
+})
+
+/** The light on the back of a niche: a soft glow in its middle, and the shadow of the shelves round it, deepest under the upper one. */
+function lightInNiche({ open: [left, bottom, right, top] }, x, y) {
+  const middle = (left + right) / 2
+  const half = (right - left) / 2
+  // The upper niche is pointed; the others are straight.
+  const roof = bottom > 1.5 ? top - half + Math.sqrt(Math.max(half * half - (x - middle) ** 2, 0)) : top
+  const shadow = (far, depth, reach) => 1 - depth * Math.exp(-Math.max(far, 0) / reach)
+  const sides = shadow(x - left, 0.78, 0.04) * shadow(right - x, 0.68, 0.035)
+  const glow = Math.exp(-(((x - middle) / (half * 1.25)) ** 2) - ((y - (bottom + top) / 2) / ((top - bottom) * 0.55)) ** 2)
+  return sides * shadow(roof - y, 0.9, 0.075) * shadow(y - bottom, 0.55, 0.04) * (0.42 + 1.15 * glow)
+}
 const width = Math.round((GLASS.right - GLASS.left) * GLASS_SCALE)
 const height = Math.round((GLASS.top - GLASS.bottom) * GLASS_SCALE)
 const wide = width * FINER
@@ -147,16 +171,18 @@ for (let row = 0; row < high; row += 1) {
     const lean = 0.22 * Math.tanh(((x - node.x) * Math.cos(node.lean) + (y - node.y) * Math.sin(node.lean)) * 20)
     const light = (0.78 + 0.3 * streak + 0.28 * wave) * (1 + lean) * mix(0.5, 1, smooth(LEAD, LEAD + 0.008, near))
     const glass = smooth(LEAD - 0.0004, LEAD + 0.0004, near)
+    const inNiche = lightInNiche(PANES[index], x, y) * WALL_LIGHT
+    const grey = (node.color[0] + node.color[1] + node.color[2]) / 3
     const shine = 0.012 + 0.03 * (1 - smooth(0, LEAD * 0.6, near))
     for (let i = 0; i < 3; i += 1) {
-      pixels[(row * wide + column) * 3 + i] = 255 * clamp(mix(shine * [1, 0.8, 0.65][i], node.color[i] * light, glass)) ** (1 / 2.2)
+      pixels[(row * wide + column) * 3 + i] = 255 * clamp(mix(shine * [1, 0.8, 0.65][i], mix(mix(node.color[i], means[index][i], CALM), grey, GREY) * light, glass) * inNiche) ** (1 / 2.2)
     }
   }
 }
 await mkdir('img/glass', { recursive: true })
 const drawn = await sharp(pixels, { raw: { width: wide, height: high, channels: 3 } }).resize(width, height, { kernel: 'lanczos3' }).png().toBuffer()
-// Bright glass shines a little over its leads.
-const halo = await sharp(drawn).blur(7).linear(0.2, 0).png().toBuffer()
+// The glass shines a little over its leads.
+const halo = await sharp(drawn).blur(5).linear(0.12, 0).png().toBuffer()
 const glass = await sharp(drawn).composite([{ input: halo, blend: 'screen' }]).png().toBuffer()
 await sharp(glass).webp({ quality: 86, effort: 6 }).toFile('img/glass/mosaic.webp')
 
@@ -190,7 +216,7 @@ for (let row = 0; row < up; row += 1) {
       for (let i = 0; i < 3; i += 1) sum[i] += color[i] * near
     }
     const most = Math.max(...sum, 1e-9)
-    const level = clamp(strength * 1.5) * smooth(0, 0.06, Math.min(x - GLOW.left, GLOW.right - x))
+    const level = 0.5 * clamp(strength * 1.5) * smooth(0, 0.06, Math.min(x - GLOW.left, GLOW.right - x))
     for (let i = 0; i < 3; i += 1) {
       const tint = mix(0.6, 1.22, (sum[i] / most) ** 0.6)
       glow[(row * across + column) * 3 + i] = Math.round(127.5 * mix(1, tint, level))

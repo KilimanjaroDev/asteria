@@ -44,6 +44,12 @@ const LIGHT_SECONDS = 0.7
 const LIGHT_DEPTH = 0.03
 const LIGHT_SPILL = 0.07
 
+/** Just before the glass: where the shadow of a garment lies, how much larger than the picture its plane is, and how far it falls aside and down (metres). */
+const SHADOW_DEPTH = -0.195
+const SHADOW_ROOM = 1.35
+const SHADOW_ASIDE = 0.022
+const SHADOW_DOWN = 0.03
+
 const FLAT_VERTEX = 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
 /** As if a candle stood in the niche: it brightens the stone that is there, so that its grain stays. */
 const LIGHT_FRAGMENT = /* glsl */ `
@@ -62,6 +68,24 @@ void main() {
   vec3 glow = warm * inside + vec3(0.3, 0.16, -0.1) * spill * (1.0 - inside);
   // The blending multiplies what is behind by twice this.
   gl_FragColor = vec4(0.5 + 0.5 * glow * level * flame, 1.0);
+}`
+/** The soft shadow of a garment on the wall behind it: its own picture, blurred by reading the small copies of it. */
+const SHADOW_FRAGMENT = /* glsl */ `
+uniform sampler2D map;
+uniform float level;
+varying vec2 at;
+float shape(vec2 off) {
+  vec2 place = (at - 0.5) * ${SHADOW_ROOM.toFixed(2)} + 0.5 + off;
+  vec2 inside = smoothstep(-0.06, 0.06, place) * smoothstep(-0.06, 0.06, 1.0 - place);
+  return texture2D(map, clamp(place, 0.0, 1.0), 4.0).a * inside.x * inside.y;
+}
+void main() {
+  float shade = shape(vec2(0.0)) * 0.2;
+  for (int i = 0; i < 8; i++) {
+    float turn = float(i) * 0.7854;
+    shade += shape(vec2(cos(turn), sin(turn)) * (i % 2 == 0 ? 0.04 : 0.085)) * 0.1;
+  }
+  gl_FragColor = vec4(0.02, 0.012, 0.01, shade * 0.85 * level);
 }`
 
 type Three = typeof ThreeModule
@@ -284,6 +308,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
     garment: ThreeModule.Mesh<ThreeModule.PlaneGeometry, ThreeModule.MeshBasicMaterial>
     stored: ThreeModule.Mesh
     light: ThreeModule.Mesh<ThreeModule.PlaneGeometry, ThreeModule.ShaderMaterial>
+    shadow: ThreeModule.Mesh<ThreeModule.PlaneGeometry, ThreeModule.ShaderMaterial>
     ratio: number
     /** Undefined until it is first known. */
     isOn?: boolean
@@ -299,8 +324,10 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
     if (thing.garment.visible !== lit > 0) refreshShadows()
     thing.garment.visible = lit > 0
     thing.garment.material.opacity = shown
-    thing.light.visible = lit > 0
-    thing.light.material.uniforms.level.value = shown
+    for (const part of [thing.light, thing.shadow]) {
+      part.visible = lit > 0
+      part.material.uniforms.level.value = shown
+    }
   }
 
   let isDisposed = false
@@ -421,11 +448,18 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       glow.scale.set(niche.width + 2 * LIGHT_SPILL, niche.height + 2 * LIGHT_SPILL, 1)
       // The light falls on the stone and the sky first, then the garment is laid over it in its own colours.
       glow.renderOrder = -2
-      disposables.push(map, material, stored.material, glow.material)
+      const shadow = new THREE.Mesh(
+        pictureShape,
+        new THREE.ShaderMaterial({ uniforms: { map: { value: map }, level: { value: 0 } }, vertexShader: FLAT_VERTEX, fragmentShader: SHADOW_FRAGMENT, transparent: true, depthWrite: false }),
+      )
+      shadow.renderOrder = -1
+      disposables.push(map, material, stored.material, glow.material, shadow.material)
       fitInto(garment, ratio, niche, NICHE_FILL)
-      views.wardrobe.add(glow, garment)
+      shadow.scale.copy(garment.scale).multiplyScalar(SHADOW_ROOM)
+      shadow.position.set(niche.x + SHADOW_ASIDE, niche.y - SHADOW_DOWN, SHADOW_DEPTH)
+      views.wardrobe.add(glow, shadow, garment)
       views.storage.add(stored)
-      const thing: Hung = { garment, stored, light: glow, ratio, lit: 0 }
+      const thing: Hung = { garment, stored, light: glow, shadow, ratio, lit: 0 }
       hung.set(id, thing)
       refreshShadows()
     },
