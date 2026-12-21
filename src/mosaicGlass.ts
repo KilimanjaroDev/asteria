@@ -25,7 +25,8 @@ uniform sampler2D map;
 uniform float time;
 varying vec2 at;
 float cloud() { return sin(at.x * 3.1 + at.y * 2.3 - time * 0.42) * 0.6 + sin(at.x * 2.0 - at.y * 5.2 + time * 0.27) * 0.4; }`
-const GLASS_FRAGMENT = `${CLOUDS} void main() { gl_FragColor = vec4(texture2D(map, at).rgb * (0.96 + 0.06 * cloud()), 1.0); }`
+/** A little sharper than usual, so that the thin leads stay clean. */
+const GLASS_FRAGMENT = `${CLOUDS} void main() { gl_FragColor = vec4(texture2D(map, at, -0.6).rgb * (0.96 + 0.06 * cloud()), 1.0); }`
 /** The blending multiplies the stone by twice this, so its grain stays. */
 const GLOW_FRAGMENT = `${CLOUDS} void main() { gl_FragColor = vec4(0.5 + (texture2D(map, at).rgb - 0.5) * (0.9 + 0.2 * cloud()), 1.0); }`
 

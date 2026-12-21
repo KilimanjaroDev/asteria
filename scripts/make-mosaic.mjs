@@ -1,5 +1,5 @@
-// Draws the stained glass behind the shelves of the Inventory (src/mosaicGlass.ts) from the photograph of the window
-// "Abundance" of 1911 (img/glass/abundance.jpg): img/glass/mosaic.webp, and img/glass/glow.webp, the light that it
+// Draws the stained glass behind the shelves of the Inventory (src/mosaicGlass.ts) from the user's drawing after the
+// window "Abundance" of 1911 (img/glass/abundance.jpg): img/glass/mosaic.webp, and img/glass/glow.webp, the light that it
 // throws on the stone. Run `npm run mosaic` after a change here.
 import sharp from 'sharp'
 
@@ -12,10 +12,10 @@ const GLOW_SCALE = 100
 const FINER = 2
 /** How far the glass goes on behind the stone. */
 const HIDDEN = 0.04
-/** It is the back wall of the furniture, not a window: darker than the stone. The colours are a little stronger than in the photograph, or they look grey in the shade. */
+/** It is the back wall of the furniture, not a window: darker than the stone. The colours are a little stronger than in the drawing, or they look grey in the shade. */
 const WALL_LIGHT = 0.66
-const VIVID = 1.28
-const WARM = [1.06, 1, 0.9]
+const VIVID = 1.12
+const WARM = [1.03, 1, 0.94]
 /** The amber border: its width, the length of its pieces, and half the width of a lead. */
 const BORDER = 0.024
 const BORDER_PIECE = 0.085
@@ -25,95 +25,89 @@ const mix = (a, b, t) => a + (b - a) * t
 const clamp = (x) => Math.min(Math.max(x, 0), 1)
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
 const lattice = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s) }
-function noise(x, y) {
-  const i = Math.floor(x), j = Math.floor(y), u = smooth(0, 1, x - i), v = smooth(0, 1, y - j)
-  return mix(mix(lattice(i, j), lattice(i + 1, j), u), mix(lattice(i, j + 1), lattice(i + 1, j + 1), u), v)
-}
 
 /**
  * The niches: what one sees of the glass in each (left, bottom, right, top, in metres), the sides with an amber border,
- * and the part of the photograph: its left and right edge and its top, in pixels. The scale is the same both ways.
+ * and the part of the drawing: its left and right edge and its top, in pixels. The scale is the same both ways.
  */
 const PANES = [
-  { open: [-0.162, 1.568, 0.164, 1.957], border: 'left right bottom', from: [296.5, 359, 58.5], isHead: true },
-  { open: [-0.543, 1.131, -0.286, 1.433], border: 'bottom', from: [210.5, 258, 163] },
-  { open: [0.286, 1.131, 0.543, 1.433], border: 'bottom', from: [399, 446.5, 163] },
-  { open: [-0.543, 0.102, -0.286, 1.067], border: 'bottom', from: [78, 147, 52] },
-  { open: [0.286, 0.102, 0.543, 1.067], border: 'bottom', from: [506, 575, 52] },
-  { open: [-0.17, 0.582, 0.171, 1.453], border: '', from: [291, 366, 146] },
-  { open: [-0.17, 0.102, 0.171, 0.443], border: 'bottom', from: [291, 366, 344] },
+  { open: [-0.162, 1.568, 0.164, 1.957], border: 'left right bottom', from: [533.7, 646.2, 105.3], isHead: true },
+  { open: [-0.543, 1.131, -0.286, 1.433], border: 'bottom', from: [378.9, 464.4, 293.4] },
+  { open: [0.286, 1.131, 0.543, 1.433], border: 'bottom', from: [718.2, 803.7, 293.4] },
+  { open: [-0.543, 0.102, -0.286, 1.067], border: 'bottom', from: [140.4, 264.6, 93.6] },
+  { open: [0.286, 0.102, 0.543, 1.067], border: 'bottom', from: [910.8, 1035, 93.6] },
+  { open: [-0.17, 0.582, 0.171, 1.453], border: '', from: [523.8, 658.8, 262.8] },
+  { open: [-0.17, 0.102, 0.171, 0.443], border: 'bottom', from: [523.8, 658.8, 619.2] },
 ]
 
-// The photograph is small, so it is enlarged and its soft edges are drawn together again: every pixel near an edge
-// takes the side it belongs to (a shock filter).
-const LARGER = 6
+// The drawing is enlarged and its soft edges are drawn together again, so that they are as clean as in a vector
+// picture: every pixel near an edge takes the side it belongs to (a shock filter).
+const LARGER = 3
 const small = await sharp('img/glass/abundance.jpg').metadata()
-const [photoWide, photoHigh] = [small.width * LARGER, small.height * LARGER]
-const enlarged = await sharp('img/glass/abundance.jpg').resize(photoWide, photoHigh, { kernel: 'cubic' }).blur(1.6).removeAlpha().raw().toBuffer()
-let photo = Float32Array.from(enlarged)
-const SHARPER = 6
+const [wideDrawing, highDrawing] = [small.width * LARGER, small.height * LARGER]
+let drawing = await sharp('img/glass/abundance.jpg').resize(wideDrawing, highDrawing, { kernel: 'cubic' }).blur(0.8).removeAlpha().raw().toBuffer()
+const SHARPER = 5
 /** Only the parts that are seen, with something to spare, in enlarged pixels: left, top, right, bottom. */
-const parts = [...PANES.map(({ open: [left, bottom, right, top], from: [a, b, y] }) => [a - 12, y - 14, b + 12, y + ((top - bottom) * (b - a)) / (right - left) + 26]), [250, 55, 296, 90]]
-  .map((part) => part.map((value, i) => Math.min(Math.max(Math.round(value * LARGER), 3), (i % 2 ? photoHigh : photoWide) - 3)))
-for (let round = 0; round < SHARPER; round += 1) {
-  // Which side of an edge a pixel is on is judged by a softened copy, or the grain of the photograph would grow.
-  const bytes = Buffer.from(Uint8ClampedArray.from(photo))
-  const judge = await sharp(bytes, { raw: { width: photoWide, height: photoHigh, channels: 3 } }).greyscale().blur(3.6).raw().toBuffer({ resolveWithObject: true })
-  const step = judge.info.channels
-  const next = photo.slice()
-  const row = photoWide * 3
-  for (const [left, top, right, bottom] of parts) for (let y = top; y < bottom; y += 1) {
+const parts = PANES.map(({ open: [left, bottom, right, top], from: [a, b, y] }) => [a - 20, y - 22, b + 20, y + ((top - bottom) * (b - a)) / (right - left) + 45])
+  .map((part) => part.map((value, i) => Math.min(Math.max(Math.round(value * LARGER), 3), (i % 2 ? highDrawing : wideDrawing) - 3)))
+/** One round over one part; `judge` has `step` bytes for each pixel. */
+function sharpen([left, top, right, bottom], from, to, judge, step) {
+  const row = wideDrawing * 3
+  const [aside, down] = [2 * step, 2 * wideDrawing * step]
+  for (let y = top; y < bottom; y += 1) {
     for (let x = left; x < right; x += 1) {
-      const at = y * photoWide + x
-      const g = (index) => judge.data[index * step]
-      const bend = g(at - 3) + g(at + 3) + g(at - 3 * photoWide) + g(at + 3 * photoWide) - 4 * g(at)
+      const at = y * wideDrawing + x
+      const g = at * step
+      const bend = judge[g - aside] + judge[g + aside] + judge[g - down] + judge[g + down] - 4 * judge[g]
       if (Math.abs(bend) < 3) continue
-      const side = clamp((Math.abs(bend) - 3) / 10) * 0.45
+      const side = clamp((Math.abs(bend) - 3) / 12) * 0.5
       for (let i = at * 3; i < at * 3 + 3; i += 1) {
-        const here = photo[i]
-        const [w, e, n, s] = [photo[i - 3], photo[i + 3], photo[i - row], photo[i + row]]
-        const goal = bend > 0 ? Math.min(w, e, n, s, here) : Math.max(w, e, n, s, here)
-        next[i] = here + (goal - here) * side
+        const near = bend > 0 ? Math.min : Math.max
+        const here = from[i]
+        to[i] = Math.round(here + (near(from[i - 3], from[i + 3], from[i - row], from[i + row], here) - here) * side)
       }
     }
   }
-  photo = next
+}
+for (let round = 0; round < SHARPER; round += 1) {
+  // Which side of an edge a pixel is on is judged by a softened copy, or the edges would turn rough.
+  const judge = await sharp(drawing, { raw: { width: wideDrawing, height: highDrawing, channels: 3 } }).greyscale().blur(1.8).raw().toBuffer({ resolveWithObject: true })
+  const next = Buffer.from(drawing)
+  for (const part of parts) sharpen(part, drawing, next, judge.data, judge.info.channels)
+  drawing = next
 }
 // The steps of the sharpened edges are smoothed again.
-photo = await sharp(Buffer.from(Uint8ClampedArray.from(photo)), { raw: { width: photoWide, height: photoHigh, channels: 3 } }).blur(1.8).raw().toBuffer()
-/** The colour of the photograph at a place in its own pixels, 0 to 1, as light. */
+drawing = await sharp(drawing, { raw: { width: wideDrawing, height: highDrawing, channels: 3 } }).blur(0.7).raw().toBuffer()
+/** The colour of the drawing at a place in its own pixels, 0 to 1, as light. */
 function look(x, y) {
-  const px = Math.min(Math.max(x * LARGER, 0), photoWide - 2), py = Math.min(Math.max(y * LARGER, 0), photoHigh - 2)
+  const px = Math.min(Math.max(x * LARGER, 0), wideDrawing - 2), py = Math.min(Math.max(y * LARGER, 0), highDrawing - 2)
   const i = Math.floor(px), j = Math.floor(py), u = px - i, v = py - j
-  const at = (j * photoWide + i) * 3
-  const color = [0, 1, 2].map((k) => (mix(mix(photo[at + k], photo[at + 3 + k], u), mix(photo[at + photoWide * 3 + k], photo[at + photoWide * 3 + 3 + k], u), v) / 255) ** 2.2)
-  // The leads are pale and brown in the photograph; here they are dark.
-  const lead = mix(0.3, 1, smooth(0.02, 0.2, Math.max(...color)))
-  return color.map((value) => value * lead)
+  const at = (j * wideDrawing + i) * 3
+  const below = at + wideDrawing * 3
+  return [0, 1, 2].map((k) => (mix(mix(drawing[at + k], drawing[at + 3 + k], u), mix(drawing[below + k], drawing[below + 3 + k], u), v) / 255) ** 2.2)
 }
 
-/** In the photograph a scroll lies right over the hair: here the top of the hair and the sky over it are made up from what is near. */
-const HAIR = { x: 329.3, y: 67, rx: 13.5, ry: 4.6 }
+/** In the drawing a lead lies right on the hair: here the lead is away, and the hair ends in a round line of its own under the sky. */
+const HAIR = { x: 589.7, y: 140.7, r: 29, line: 5, below: 118.5 }
+const HAIR_COLOR = [0.085, 0.035, 0.014]
+const SKY = look(540, 150)
 function lookAtHead(x, y) {
-  if (y >= HAIR.y) return look(x, y)
-  const far = Math.hypot((x - HAIR.x) / HAIR.rx, (y - HAIR.y) / HAIR.ry)
-  const away = (far - 1) * HAIR.ry
-  const hair = look(x, 2 * HAIR.y - y)
-  const sky = look(259 + ((x - 296) * 29) / 64, 2 * HAIR.y + 3 - y)
-  const line = smooth(0.35, 0.6, Math.abs(away))
-  return [0, 1, 2].map((i) => mix(0.012, away < 0 ? hair[i] : sky[i], line))
+  if (y >= HAIR.below) return look(x, y)
+  const away = Math.hypot(x - HAIR.x, y - HAIR.y) - HAIR.r
+  const outside = smooth(-0.35, 0.35, away)
+  const inside = smooth(-0.35, 0.35, -away - HAIR.line)
+  return [0, 1, 2].map((i) => mix(mix(0.012, HAIR_COLOR[i], inside), SKY[i], outside))
 }
 
-const AMBER = [[1, 0.62, 0.16], [0.95, 0.5, 0.1], [1, 0.72, 0.3], [0.9, 0.55, 0.16]]
+const AMBER = [[0.95, 0.62, 0.22], [0.88, 0.5, 0.14], [0.98, 0.7, 0.32], [0.9, 0.56, 0.18]]
 /** The border at `along` its length and `deep` metres from its outer edge. */
 function borderAt(along, deep, key) {
   const place = along / BORDER_PIECE + key * 0.37
   const number = Math.floor(place)
   const near = Math.min(Math.min(place - number, 1 - place + number) * BORDER_PIECE, BORDER - deep)
   const color = AMBER[Math.floor(lattice(number, key) * AMBER.length)]
-  const cloud = 0.6 + 0.35 * noise(along * 60, deep * 160 + key * 7) + 0.2 * noise(along * 200, deep * 300)
-  const glass = smooth(LEAD - 0.0004, LEAD + 0.0004, near) * mix(0.6, 1, smooth(LEAD, LEAD + 0.006, near))
-  return color.map((value) => mix(0.012, value * cloud * 1.25, glass))
+  const glass = smooth(LEAD - 0.0004, LEAD + 0.0004, near)
+  return color.map((value) => mix(0.012, value, glass))
 }
 
 /** The light on the back of a niche: a soft glow in its middle, and the shadow of the shelves round it, deepest under the upper one. */
@@ -137,8 +131,8 @@ PANES.forEach((pane, key) => {
   const [left, bottom, right, top] = pane.open
   const sides = pane.border.split(' ')
   const inner = [left + (sides.includes('left') ? BORDER : 0), right - (sides.includes('right') ? BORDER : 0)]
-  const [photoLeft, photoRight, photoTop] = pane.from
-  const scale = (photoRight - photoLeft) / (inner[1] - inner[0])
+  const [drawingLeft, drawingRight, drawingTop] = pane.from
+  const scale = (drawingRight - drawingLeft) / (inner[1] - inner[0])
   const columnOf = (x) => Math.round((x - GLASS.left) * GLASS_SCALE * FINER)
   const rowOf = (y) => Math.round((GLASS.top - y) * GLASS_SCALE * FINER)
   for (let row = Math.max(rowOf(top + HIDDEN), 0); row < Math.min(rowOf(bottom - HIDDEN), high); row += 1) {
@@ -149,19 +143,15 @@ PANES.forEach((pane, key) => {
       const side = sides.filter((name) => name && depths[name] < BORDER).sort((a, b) => depths[a] - depths[b])[0]
       const color = side
         ? borderAt(side === 'bottom' ? x : y, Math.max(depths[side], 0), key * 3 + side.length)
-        : (pane.isHead ? lookAtHead : look)(photoLeft + (x - inner[0]) * scale, photoTop + (top - y) * scale)
-      // The unevenness of hand-made glass, finer than the photograph shows.
-      const light = (0.88 + 0.16 * noise(x * 45, y * 190) + 0.1 * noise(x * 170, y * 260)) * lightInNiche(pane, x, y) * WALL_LIGHT
+        : (pane.isHead ? lookAtHead : look)(drawingLeft + (x - inner[0]) * scale, drawingTop + (top - y) * scale)
+      const light = lightInNiche(pane, x, y) * WALL_LIGHT
       const grey = (color[0] + color[1] + color[2]) / 3
       for (let i = 0; i < 3; i += 1) pixels[(row * wide + column) * 3 + i] = 255 * clamp(mix(grey, color[i], VIVID) * WARM[i] * light) ** (1 / 2.2)
     }
   }
 })
-const drawn = await sharp(pixels, { raw: { width: wide, height: high, channels: 3 } }).resize(width, height, { kernel: 'lanczos3' }).png().toBuffer()
-// The glass shines a little over its leads.
-const halo = await sharp(drawn).blur(5).linear(0.08, 0).png().toBuffer()
-const glass = await sharp(drawn).composite([{ input: halo, blend: 'screen' }]).png().toBuffer()
-await sharp(glass).webp({ quality: 88, effort: 6 }).toFile('img/glass/mosaic.webp')
+const glass = await sharp(pixels, { raw: { width: wide, height: high, channels: 3 } }).resize(width, height, { kernel: 'lanczos3' }).png().toBuffer()
+await sharp(glass).webp({ quality: 94, smartSubsample: true, effort: 6 }).toFile('img/glass/mosaic.webp')
 
 // The light on the stone: the colours of the openings, spread; 0.5 leaves the stone as it is.
 const soft = await sharp(glass).blur(16).removeAlpha().raw().toBuffer()
@@ -179,25 +169,28 @@ const lamps = PANES.flatMap(({ open: [left, bottom, right, top] }) => {
   }
   return list
 })
-for (let row = 0; row < up; row += 1) {
-  for (let column = 0; column < across; column += 1) {
-    const x = GLOW.left + (column + 0.5) / GLOW_SCALE
-    const y = GLOW.top - (row + 0.5) / GLOW_SCALE
-    const sum = [0, 0, 0]
-    let strength = 0
-    for (const [lx, ly, ...color] of lamps) {
-      const far = (lx - x) ** 2 + (ly - y) ** 2
-      if (far > 0.05) continue
-      const near = 0.75 * Math.exp(-far / 0.0011) / 6 + 0.25 * Math.exp(-far / 0.009) / 49
-      strength += near
-      for (let i = 0; i < 3; i += 1) sum[i] += color[i] * near
-    }
-    const most = Math.max(...sum, 1e-9)
-    const level = 0.5 * clamp(strength * 1.5) * smooth(0, 0.06, Math.min(x - GLOW.left, GLOW.right - x))
-    for (let i = 0; i < 3; i += 1) {
-      const tint = mix(0.6, 1.22, (sum[i] / most) ** 0.6)
-      glow[(row * across + column) * 3 + i] = Math.round(127.5 * mix(1, tint, level))
+function spreadLight() {
+  for (let row = 0; row < up; row += 1) {
+    for (let column = 0; column < across; column += 1) {
+      const x = GLOW.left + (column + 0.5) / GLOW_SCALE
+      const y = GLOW.top - (row + 0.5) / GLOW_SCALE
+      const sum = [0, 0, 0]
+      let strength = 0
+      for (const [lx, ly, ...color] of lamps) {
+        const far = (lx - x) ** 2 + (ly - y) ** 2
+        if (far > 0.05) continue
+        const near = 0.75 * Math.exp(-far / 0.0011) / 6 + 0.25 * Math.exp(-far / 0.009) / 49
+        strength += near
+        for (let i = 0; i < 3; i += 1) sum[i] += color[i] * near
+      }
+      const most = Math.max(...sum, 1e-9)
+      const level = 0.5 * clamp(strength * 1.5) * smooth(0, 0.06, Math.min(x - GLOW.left, GLOW.right - x))
+      for (let i = 0; i < 3; i += 1) {
+        const tint = mix(0.6, 1.22, (sum[i] / most) ** 0.6)
+        glow[(row * across + column) * 3 + i] = Math.round(127.5 * mix(1, tint, level))
+      }
     }
   }
 }
+spreadLight()
 await sharp(glow, { raw: { width: across, height: up, channels: 3 } }).webp({ quality: 95 }).toFile('img/glass/glow.webp')
