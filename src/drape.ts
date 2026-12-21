@@ -9,16 +9,26 @@ export type Drape = {
   dispose: () => void
 }
 
-/** Pieces down the folds and across them, two triangles each. */
-const LENGTHS = 20
-const WIDTHS = 24
-/** The free edge, from the top down (metres), and the side that stays behind the stone. */
-const FREE_EDGE = [[0.19, 2.5], [0.235, 2.2], [0.285, 1.84], [0.37, 1.11], [0.455, 0.59], [0.55, 0.12], [0.58, 0.01]] as const
-const HIDDEN_EDGE = [[0.78, 2.5], [0.76, 1.6], [0.74, 0.8], [0.74, 0.01]] as const
+/** One side of the curtain of the arch, row by row from the top: height, the edge behind the stone, the free edge (metres). */
+type Rows = readonly (readonly [number, number, number])[]
+/** The left side is caught by a rope at the column and hangs loose above and below it. */
+const TIED: Rows = [
+  [2.5, -0.8, -0.1], [2.25, -0.8, -0.125], [2, -0.79, -0.155], [1.78, -0.78, -0.195], [1.56, -0.765, -0.25], [1.36, -0.745, -0.31],
+  [1.18, -0.71, -0.362], [1.04, -0.66, -0.398], [0.94, -0.62, -0.418], [0.87, -0.595, -0.452], [0.8, -0.6, -0.43], [0.68, -0.615, -0.41],
+  [0.5, -0.63, -0.402], [0.3, -0.64, -0.4], [0.15, -0.645, -0.4], [0.01, -0.65, -0.4],
+]
+const TIE_HEIGHT = 0.87
+/** The right side falls freely to the floor. */
+const LOOSE: Rows = [
+  [2.5, 0.74, 0.325], [2.2, 0.74, 0.35], [1.95, 0.74, 0.37], [1.7, 0.74, 0.388], [1.45, 0.74, 0.405], [1.2, 0.74, 0.422],
+  [0.95, 0.74, 0.438], [0.7, 0.74, 0.453], [0.45, 0.74, 0.467], [0.2, 0.74, 0.48], [0.01, 0.74, 0.488],
+]
 /** Behind the arch, whose back is at -0.92. */
 const DEPTH = -1.03
 const FOLD = 0.035
-const FOLDS = 5
+/** The part of the painted cloth that the hem takes, and its width in metres. */
+const HEM = 50 / 512
+const HEM_WIDTH = 0.045
 
 const RED = '#8c1a22'
 const DARK_RED = '#650d17'
@@ -113,56 +123,93 @@ function hang(THREE: Three, parent: ThreeModule.Object3D, cloth: Cloth, canvas: 
 }
 
 /**
- * A long red curtain with a gold hem, hung behind the stone of the arch: the stone hides its top and its right
- * side, and the free edge falls from the crown of the arch down to the right column. It is made in code to the
- * measures of arch.glb, as one mesh of under 1000 triangles; the wind that lifts it is worked out by the
- * graphics chip alone.
+ * The red curtain with a gold hem behind the stone of the arch, open in the middle as on a balcony: the left side is
+ * gathered by a golden rope, the right one falls freely; the stone hides their tops and outer sides. It is made in
+ * code to the measures of arch.glb, as one mesh of under 1000 triangles; the wind that lifts it is worked out by
+ * the graphics chip alone.
  */
 export function createDrape(THREE: Three, scene: ThreeModule.Object3D): Drape {
-  const curveOf = (points: readonly (readonly [number, number])[]) =>
-    new THREE.CatmullRomCurve3(points.map(([x, y]) => new THREE.Vector3(x, y, 0)), false, 'centripetal')
-  const hidden = curveOf(HIDDEN_EDGE)
-  const free = curveOf(FREE_EDGE)
+  const cloth: Cloth = { positions: [], uvs: [], colors: [], gives: [], alongs: [], indices: [] }
 
-  const positions: number[] = []
-  const uvs: number[] = []
-  const colors: number[] = []
-  const gives: number[] = []
-  const alongs: number[] = []
-  const indices: number[] = []
-  const point = new THREE.Vector3()
-  const place = (u: number, v: number) => {
-    // The folds wander a little on their way down, and are deeper where the cloth is drawn together.
-    const phase = v * FOLDS * Math.PI * 2 + 0.7 * Math.sin(u * 5 + v * 3) * (1 - v)
-    hidden.getPointAt(u, point).lerp(free.getPointAt(u), v)
-    // Each fold turns a little over its neighbour, so they are not even waves.
-    point.x += 0.3 * FOLD * Math.sin(phase) * (1 - v)
-    point.z = DEPTH + FOLD * (0.7 + 0.3 * u) * (Math.cos(phase) + 0.3 * Math.cos(phase * 0.5 + 1))
-    return 0.5 + 0.5 * Math.cos(phase)
-  }
-  for (let i = 0; i <= LENGTHS; i += 1) {
-    for (let j = 0; j <= WIDTHS; j += 1) {
-      const u = i / LENGTHS
-      const v = j / WIDTHS
-      const ahead = (place(Math.min(u + 0.01, 1), v), point.clone())
-      ahead.sub((place(Math.max(u - 0.01, 0), v), point)).normalize()
-      const light = place(u, v)
-      positions.push(point.x, point.y, point.z)
-      alongs.push(ahead.x, ahead.y, ahead.z)
-      uvs.push(u * 44, 1 - v)
-      // Little light gets into the folds.
-      const shade = 0.4 + 0.6 * light
-      colors.push(shade, shade, shade)
-      // It hangs from the top, and the column holds it a little at the foot.
-      gives.push(0.045 * v * Math.sin(Math.PI * Math.min(u, 1) * 0.85))
-      if (i === LENGTHS || j === WIDTHS) continue
-      const a = i * (WIDTHS + 1) + j
-      const b = a + WIDTHS + 1
-      indices.push(a, a + 1, b, b, a + 1, b + 1)
+  /** Adds a grid of points; `flip` turns its triangles round, so that their fronts look at us. */
+  const weave = (rows: number, columns: number, flip: boolean, point: (i: number, j: number) => { at: number[]; uv: number[]; shade: number; give: number }) => {
+    const first = cloth.positions.length / 3
+    const across = columns + 1
+    for (let i = 0; i <= rows; i += 1) {
+      for (let j = 0; j <= columns; j += 1) {
+        const { at, uv, shade, give } = point(i, j)
+        cloth.positions.push(...at)
+        cloth.uvs.push(...uv)
+        cloth.colors.push(shade, shade, shade)
+        cloth.gives.push(give)
+        const above = point(Math.max(i - 1, 0), j).at
+        const below = point(Math.min(i + 1, rows), j).at
+        cloth.alongs.push(...new THREE.Vector3(...below).sub(new THREE.Vector3(...above)).normalize().toArray())
+        if (i === rows || j === columns) continue
+        const a = first + i * across + j
+        const b = a + across
+        if (flip) cloth.indices.push(a, a + 1, b, b, a + 1, b + 1)
+        else cloth.indices.push(a, b, a + 1, b, b + 1, a + 1)
+      }
     }
   }
 
-  return hang(THREE, scene, { positions, uvs, colors, gives, alongs, indices }, paintCloth(512, 50 / 512))
+  const side = (rows: Rows, columns: number, folds: number, tie?: number) => {
+    const isLeft = rows[0][1] < 0
+    const widest = Math.abs(rows[0][2] - rows[0][1])
+    weave(rows.length - 1, columns, !isLeft, (i, j) => {
+      const [y, hidden, free] = rows[i]
+      const v = j / columns
+      const width = Math.abs(free - hidden)
+      /** 1 where the rope holds the cloth, 0 far from it. */
+      const held = tie === undefined ? 0 : Math.exp(-(((y - tie) / 0.13) ** 2))
+      const phase = v * folds * Math.PI * 2 + (1 - held) * 0.35 * Math.sin(y * 2.2 + v * 3) * (1 - v)
+      // Flatter where the rope presses the folds together into a round bundle.
+      const fold = FOLD * (1 - 0.65 * held) * (0.75 + 0.25 * (width / widest))
+      const z = DEPTH + fold * (Math.cos(phase) + 0.3 * Math.cos(phase * 0.5 + 1)) + 0.045 * held * Math.sin(Math.PI * v)
+      const x = hidden + (free - hidden) * v + (isLeft ? -1 : 1) * 0.3 * fold * Math.sin(phase) * (1 - v)
+      const hem = Math.min(HEM_WIDTH, width * 0.2)
+      const swing = tie === undefined
+        ? 0.03 * Math.sin((Math.PI * 0.85 * (2.5 - y)) / 2.5)
+        : 0.035 * (1 - held) * (y > tie ? Math.sin((Math.PI * (2.5 - y)) / (2.5 - tie)) : 0.5)
+      return {
+        at: [x, y, z],
+        uv: [y * 17, Math.min(((1 - v) * width * HEM) / hem, 0.97)],
+        // Little light gets into the folds, and least where they are pressed together.
+        shade: (0.4 + 0.6 * (0.5 + 0.5 * Math.cos(phase))) * (1 - 0.2 * held),
+        give: v * swing,
+      }
+    })
+  }
+  side(TIED, 16, 4, TIE_HEIGHT)
+  side(LOOSE, 20, 4)
+
+  // The rope round the left side: it comes from behind the stone, a little higher there, and wears the gold of the hem.
+  const [, hidden, free] = TIED.find(([y]) => y === TIE_HEIGHT) ?? TIED[0]
+  /** Half a turn and a little more: it sags on its way and ends behind the cloth. */
+  const rope = (part: number) => {
+    const angle = part * 3.7
+    const v = 0.5 - 0.54 * Math.cos(angle)
+    return {
+      x: hidden + (free - hidden) * v,
+      y: TIE_HEIGHT + 0.05 * (1 - v) - 0.03 * Math.sin(Math.min(angle, Math.PI)),
+      z: DEPTH + 0.015 + 0.07 * Math.sin(angle),
+    }
+  }
+  weave(10, 4, false, (i, j) => {
+    const { x, y, z } = rope(i / 10)
+    const turn = (j / 4) * Math.PI * 2
+    return { at: [x, y + 0.013 * Math.cos(turn), z + 0.013 * Math.sin(turn)], uv: [i * 0.7 + j * 0.25, HEM * 0.72 * (j / 4)], shade: 0.8 + 0.2 * Math.cos(turn), give: 0 }
+  })
+  // Its tassel: a knot, a neck and the threads.
+  const knot = rope(0.52)
+  const TASSEL = [[0.012, 0.004], [-0.022, 0.018], [-0.14, 0.024]] as const
+  weave(2, 5, false, (i, j) => {
+    const [down, wide] = TASSEL[i]
+    const turn = (-j / 5) * Math.PI * 2
+    return { at: [knot.x + wide * Math.cos(turn), knot.y + down, knot.z + 0.02 + wide * Math.sin(turn)], uv: [j * 0.8, i * 0.03], shade: 1 - 0.15 * (i % 2), give: 0 }
+  })
+  return hang(THREE, scene, cloth, paintCloth(512, HEM))
 }
 
 /** The curtains of the Inventory: pieces across, and the heights between the pieces down the cloth (metres). */
