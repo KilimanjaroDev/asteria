@@ -738,14 +738,7 @@
   border-radius: 3px;
   background: none;
   cursor: pointer;
-  transition: box-shadow 300ms ease-out;
-  animation: goal-in 400ms ease-out 700ms backwards;
-}
-
-.niche[aria-pressed='true'] {
-  box-shadow:
-    inset 0 0 18px rgb(255 196 92 / 55%),
-    0 0 12px rgb(255 196 92 / 45%);
+  -webkit-tap-highlight-color: transparent;
 }
 
 .niche:focus-visible {

@@ -11,8 +11,8 @@ export type GlassColor = 'ruby' | 'emerald' | 'sapphire'
 export type GlassShape = 'arrowLeft' | 'arrowRight' | 'trefoil' | 'largeTrefoil' | 'rose'
 
 export type StainedGlass = {
-  /** Sets a window with its light into the stone; the point is the middle of its frame. A window that is a button pulses more and has more dust. */
-  add: (parent: ThreeModule.Object3D, shape: GlassShape, color: GlassColor, at: readonly [number, number, number], options?: { isButton?: boolean; scale?: number }) => void
+  /** Returns a function that makes the window flare up once. Sets a window with its light into the stone; the point is the middle of its frame. A window that is a button pulses more and has more dust. */
+  add: (parent: ThreeModule.Object3D, shape: GlassShape, color: GlassColor, at: readonly [number, number, number], options?: { isButton?: boolean; scale?: number }) => () => void
   /** The light swells and fades; in the buttons more, as a hint that they can be pressed. */
   update: (deltaSeconds: number) => void
   dispose: () => void
@@ -41,6 +41,9 @@ const PULSE = {
   button: { seconds: 2.6, glass: 0.24, glow: 0.52 },
   picture: { seconds: 5.2, glass: 0.1, glow: 0.24 },
 } as const
+
+/** A flare: seconds it takes to fade, and how much brighter the glass and larger the light is at first. */
+const FLARE = { seconds: 1.4, glass: 0.7, glow: 0.45 } as const
 
 /** The light on the stone: metres across, up and down from the window, and texels across. */
 const GLOW_SIDE = 0.3
@@ -195,7 +198,7 @@ export function createStainedGlass(THREE: Three): StainedGlass {
   const glowShape = keep(new THREE.PlaneGeometry(2 * GLOW_SIDE, GLOW_UP + GLOW_DOWN))
   glowShape.translate(0, (GLOW_UP - GLOW_DOWN) / 2, 0)
 
-  const windows: { glass: ThreeModule.MeshBasicMaterial; glow: ThreeModule.MeshBasicMaterial; pulse: (typeof PULSE)[keyof typeof PULSE] }[] = []
+  const windows: { glass: ThreeModule.MeshBasicMaterial; light: ThreeModule.Mesh<ThreeModule.PlaneGeometry, ThreeModule.MeshBasicMaterial>; size: number; pulse: (typeof PULSE)[keyof typeof PULSE]; flare: number }[] = []
   const time = { value: 0 }
   const pixels = { value: 1 }
   const dustPaint = keep(
@@ -221,11 +224,13 @@ export function createStainedGlass(THREE: Three): StainedGlass {
   }
 
   function shine() {
-    for (const { glass, glow, pulse } of windows) {
+    for (const { glass, light, size, pulse, flare } of windows) {
       // Starts at its brightest, which is also how it stands with reduced motion.
       const gone = 0.5 - 0.5 * Math.cos((time.value / pulse.seconds) * Math.PI * 2)
-      glass.color.setScalar(1 - pulse.glass * gone)
-      glow.opacity = 1 - pulse.glow * gone
+      const calm = 1 - flare
+      glass.color.setScalar(1 - pulse.glass * gone * calm + FLARE.glass * flare)
+      light.material.opacity = 1 - pulse.glow * gone * calm
+      light.scale.setScalar(size * (1 + FLARE.glow * flare))
     }
   }
 
@@ -249,14 +254,18 @@ export function createStainedGlass(THREE: Three): StainedGlass {
       )
       const light = new THREE.Mesh(glowShape, glow)
       light.position.set(...at)
-      light.scale.setScalar(glowSize * scale)
       light.renderOrder = 1
       parent.add(light, pane, makeDust(at, color, reach * scale, shape === 'rose' ? DUST.rose : isButton ? DUST.button : DUST.picture))
-      windows.push({ glass, glow, pulse: isButton ? PULSE.button : PULSE.picture })
+      const window = { glass, light, size: glowSize * scale, pulse: isButton ? PULSE.button : PULSE.picture, flare: 0 }
+      windows.push(window)
       shine()
+      return () => {
+        window.flare = 1
+      }
     },
     update(deltaSeconds) {
       time.value += deltaSeconds
+      for (const window of windows) window.flare = Math.max(window.flare - deltaSeconds / FLARE.seconds, 0)
       shine()
     },
     dispose() {

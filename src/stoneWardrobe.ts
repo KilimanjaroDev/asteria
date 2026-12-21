@@ -36,8 +36,46 @@ const PICTURE_DEPTH = -0.13
 /** The part of the width and height that a picture takes: of a niche of the first window, and of a cell. */
 const NICHE_FILL = 0.98
 const CELL_FILL = 0.88
-/** Light left on a garment that is taken off. */
-const OFF_SHADE = 0.3
+/** Seconds the light in a niche takes to come up when a garment is put on, or to go out. */
+const LIGHT_SECONDS = 0.7
+/** Metres before the stone where the warm light lies over a niche, and how far it spills over the frame. */
+const LIGHT_DEPTH = 0.03
+const LIGHT_SPILL = 0.07
+
+const FLAT_VERTEX = 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
+/** As if a candle stood in the niche: it brightens the stone that is there, so that its grain stays. */
+const LIGHT_FRAGMENT = /* glsl */ `
+uniform vec2 opening;
+uniform float level;
+uniform float time;
+varying vec2 at;
+void main() {
+  vec2 place = (at - 0.5) * (opening + ${(2 * LIGHT_SPILL).toFixed(3)});
+  vec2 out2 = abs(place) - opening * 0.5;
+  float inside = 1.0 - smoothstep(-0.012, 0.004, max(out2.x, out2.y));
+  float spill = exp(-length(max(out2, 0.0)) / 0.022) * (1.0 - smoothstep(0.5, 1.0, max(out2.x, out2.y) / ${LIGHT_SPILL.toFixed(3)}));
+  float core = exp(-dot(place / vec2(0.17, 0.3), place / vec2(0.17, 0.3)));
+  float flame = 1.0 + 0.035 * sin(time * 2.1 + opening.y * 9.0) + 0.02 * sin(time * 5.3 + opening.x * 40.0);
+  vec3 warm = mix(vec3(0.38, 0.15, -0.22), vec3(0.5, 0.31, -0.02), core);
+  vec3 glow = warm * inside + vec3(0.3, 0.16, -0.1) * spill * (1.0 - inside);
+  // The blending multiplies what is behind by twice this.
+  gl_FragColor = vec4(0.5 + 0.5 * glow * level * flame, 1.0);
+}`
+/** The shape of a garment sunk a little into the back of its empty niche: shaded where the light comes from, bright at the far edge. */
+const HOLLOW_FRAGMENT = /* glsl */ `
+uniform sampler2D map;
+uniform float level;
+uniform float ratio;
+varying vec2 at;
+float shape(vec2 place) { return smoothstep(0.3, 0.7, texture2D(map, place).a); }
+void main() {
+  float here = shape(at);
+  vec2 off = vec2(-1.0 / ratio, 1.0) * 0.016;
+  float shade = 1.0 - (shape(at + off * 0.5) + shape(at + off) + shape(at + off * 1.7)) / 3.0;
+  float shine = 1.0 - shape(at - off * 0.5);
+  vec3 color = mix(vec3(0.24, 0.17, 0.1), vec3(1.0, 0.95, 0.84), shine * (1.0 - shade));
+  gl_FragColor = vec4(color, here * level * max(0.2 + 0.45 * shade, 0.6 * shine));
+}`
 
 type Three = typeof ThreeModule
 type Box = { x: number; y: number; width: number; height: number }
@@ -79,7 +117,7 @@ export type StoneWardrobe = Warmable & {
   draw: (renderer: ThreeModule.WebGLRenderer, width: number, height: number, backdrop: Backdrop) => void
   /** Hangs the picture of a garment in its niche, and a copy for the second window. */
   hang: (id: GarmentId) => Promise<void>
-  /** Lights the garments that are on; the others hang in the shade, and lie in the second window. */
+  /** What is on hangs in its lit niche; what is off lies in the second window, and its niche shows only its shape in the stone. */
   mark: (worn: readonly GarmentId[]) => void
   /** A niche, a cell or a round window on the screen, in CSS pixels. */
   placeAt: (place: WardrobePlace, width: number, height: number) => { left: number; top: number; width: number; height: number }
@@ -152,8 +190,9 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
   const glass = createStainedGlass(THREE)
   glass.add(views.wardrobe, 'arrowLeft', 'ruby', WINDOWS.left, { isButton: true })
   glass.add(views.wardrobe, 'trefoil', 'emerald', WINDOWS.middle)
-  glass.add(views.wardrobe, 'arrowRight', 'sapphire', WINDOWS.right, { isButton: true })
-  glass.add(views.storage, 'arrowLeft', 'ruby', ARCH_WINDOWS.left, { isButton: true, scale: 1.18 })
+  // The arrow that leads to where a garment has just gone flares up.
+  const flareToStorage = glass.add(views.wardrobe, 'arrowRight', 'sapphire', WINDOWS.right, { isButton: true })
+  const flareToWardrobe = glass.add(views.storage, 'arrowLeft', 'ruby', ARCH_WINDOWS.left, { isButton: true, scale: 1.18 })
   glass.add(views.storage, 'rose', 'emerald', ARCH_WINDOWS.rose)
   glass.add(views.storage, 'largeTrefoil', 'sapphire', ARCH_WINDOWS.right)
   disposables.push(...ivies, glass)
@@ -251,7 +290,31 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
   const refreshShadows = () => {
     staleShadows.add('wardrobe').add('storage')
   }
-  const hung = new Map<GarmentId, { material: ThreeModule.MeshBasicMaterial; stored: ThreeModule.Mesh; ratio: number }>()
+  type Hung = {
+    garment: ThreeModule.Mesh<ThreeModule.PlaneGeometry, ThreeModule.MeshBasicMaterial>
+    stored: ThreeModule.Mesh
+    light: ThreeModule.Mesh<ThreeModule.PlaneGeometry, ThreeModule.ShaderMaterial>
+    hollow: ThreeModule.Mesh<ThreeModule.PlaneGeometry, ThreeModule.ShaderMaterial>
+    ratio: number
+    /** Undefined until it is first known. */
+    isOn?: boolean
+    /** How far the niche is lit, 0 to 1. */
+    lit: number
+  }
+  const hung = new Map<GarmentId, Hung>()
+  const flicker = { value: 0 }
+
+  function light(thing: Hung, lit: number) {
+    thing.lit = lit
+    const shown = THREE.MathUtils.smoothstep(lit, 0, 1)
+    if (thing.garment.visible !== lit > 0) refreshShadows()
+    thing.garment.visible = lit > 0
+    thing.garment.material.opacity = shown
+    thing.light.visible = lit > 0
+    thing.light.material.uniforms.level.value = shown
+    thing.hollow.visible = lit < 1
+    thing.hollow.material.uniforms.level.value = 1 - shown
+  }
 
   let isDisposed = false
   const pictureLoader = new THREE.TextureLoader()
@@ -299,6 +362,12 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       return sunk < 1
     },
     update(deltaSeconds, shown, storage) {
+      for (const thing of hung.values()) {
+        const goal = thing.isOn ? 1 : 0
+        if (thing.lit === goal) continue
+        const change = deltaSeconds / LIGHT_SECONDS
+        light(thing, Number.isFinite(change) ? THREE.MathUtils.clamp(thing.lit + (thing.isOn ? change : -change), 0, 1) : goal)
+      }
       if (move.up !== shown) move = { up: shown, from: sunk, passed: 0 }
       const step = deltaSeconds / (shown ? RISE_SECONDS : SINK_SECONDS)
       dusk = THREE.MathUtils.clamp(dusk + (shown ? step : -step), 0, 1)
@@ -312,6 +381,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       if (sunk === 1 || !Number.isFinite(deltaSeconds)) return
       for (const ivy of ivies) ivy.update(deltaSeconds)
       glass.update(deltaSeconds)
+      flicker.value += deltaSeconds
     },
     draw(renderer, width, height, backdrop) {
       if (sunk === 1) return
@@ -343,18 +413,52 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       const stored = new THREE.Mesh(pictureShape, material.clone())
       garment.castShadow = true
       stored.castShadow = true
-      disposables.push(map, material, stored.material)
       const ratio = map.image.width / map.image.height
-      fitInto(garment, ratio, NICHES[id], NICHE_FILL)
-      views.wardrobe.add(garment)
+      const niche = NICHES[id]
+      const glow = new THREE.Mesh(
+        pictureShape,
+        new THREE.ShaderMaterial({
+          uniforms: { opening: { value: new THREE.Vector2(niche.width, niche.height) }, level: { value: 0 }, time: flicker },
+          vertexShader: FLAT_VERTEX,
+          fragmentShader: LIGHT_FRAGMENT,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.CustomBlending,
+          blendSrc: THREE.DstColorFactor,
+          blendDst: THREE.SrcColorFactor,
+        }),
+      )
+      glow.position.set(niche.x, niche.y, LIGHT_DEPTH)
+      glow.scale.set(niche.width + 2 * LIGHT_SPILL, niche.height + 2 * LIGHT_SPILL, 1)
+      const hollow = new THREE.Mesh(
+        pictureShape,
+        new THREE.ShaderMaterial({
+          uniforms: { map: { value: map }, level: { value: 1 }, ratio: { value: ratio } },
+          vertexShader: FLAT_VERTEX,
+          fragmentShader: HOLLOW_FRAGMENT,
+          transparent: true,
+          depthWrite: false,
+        }),
+      )
+      // The light falls on the stone first, then the garment is laid over it in its own colours.
+      glow.renderOrder = -2
+      hollow.renderOrder = -1
+      disposables.push(map, material, stored.material, glow.material, hollow.material)
+      for (const thing of [garment, hollow]) fitInto(thing, ratio, niche, NICHE_FILL)
+      views.wardrobe.add(glow, hollow, garment)
       views.storage.add(stored)
-      hung.set(id, { material, stored, ratio })
+      const thing: Hung = { garment, stored, light: glow, hollow, ratio, lit: 0 }
+      hung.set(id, thing)
       refreshShadows()
     },
     mark(worn) {
-      for (const [id, { material, stored }] of hung) {
-        material.color.setScalar(worn.includes(id) ? 1 : OFF_SHADE)
-        stored.visible = !worn.includes(id)
+      for (const [id, thing] of hung) {
+        const isOn = worn.includes(id)
+        // Only a change that the player sees comes slowly.
+        if (thing.isOn === undefined) light(thing, isOn ? 1 : 0)
+        else if (thing.isOn !== isOn) (isOn ? flareToWardrobe : flareToStorage)()
+        thing.isOn = isOn
+        thing.stored.visible = !isOn
       }
       // What is not worn fills the cells from the first one on; the page lists it the same way.
       GARMENT_IDS.filter((id) => hung.has(id) && !worn.includes(id)).forEach((id, index) => {
