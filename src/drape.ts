@@ -3,9 +3,10 @@ import type * as ThreeModule from 'three'
 type Three = typeof ThreeModule
 
 /**
- * A red cloth with a gold hem, hung in the opening of the arch from its top to the right capital. Its folds run
- * from one end to the other and gather there. It is made in code to the measures of arch.glb, as one mesh of
- * under 1000 triangles; the wind that lifts it is worked out by the graphics chip alone.
+ * A long red curtain with a gold hem, hung behind the stone of the arch: the stone hides its top and its right
+ * side, and the free edge falls from the crown of the arch down to the right column. It is made in code to the
+ * measures of arch.glb, as one mesh of under 1000 triangles; the wind that lifts it is worked out by the
+ * graphics chip alone.
  */
 export type Drape = {
   /** Moves the wind on; without it the cloth hangs still. */
@@ -13,20 +14,16 @@ export type Drape = {
   dispose: () => void
 }
 
-/** Pieces along the folds and across them, two triangles each. */
-const LENGTHS = 24
-const WIDTHS = 20
-/** The edge of the opening that the cloth is fixed to, a little inside the stone, from the top down (metres). */
-const STONE_EDGE = [
-  [-0.02, 2.29], [0.15, 2.215], [0.27, 2.155], [0.35, 2.09], [0.407, 2.025], [0.45, 1.963], [0.48, 1.9], [0.502, 1.84], [0.518, 1.78], [0.527, 1.72], [0.53, 1.66], [0.525, 1.6],
-] as const
-/** The free edge, which sags. */
-const FREE_EDGE = [[-0.02, 2.29], [0.045, 2.11], [0.165, 1.9], [0.32, 1.72], [0.525, 1.6]] as const
-/** Depth of the edge on the stone, and metres the middle of the cloth and its folds stand out from there. */
-const DEPTH = -0.68
-const BELLY = 0.07
-const FOLD = 0.03
-const FOLDS = 3
+/** Pieces down the folds and across them, two triangles each. */
+const LENGTHS = 20
+const WIDTHS = 24
+/** The free edge, from the top down (metres), and the side that stays behind the stone. */
+const FREE_EDGE = [[0.19, 2.5], [0.235, 2.2], [0.285, 1.84], [0.37, 1.11], [0.455, 0.59], [0.55, 0.12], [0.58, 0.01]] as const
+const HIDDEN_EDGE = [[0.78, 2.5], [0.76, 1.6], [0.74, 0.8], [0.74, 0.01]] as const
+/** Behind the arch, whose back is at -0.92. */
+const DEPTH = -1.03
+const FOLD = 0.035
+const FOLDS = 5
 
 const RED = '#8c1a22'
 const DARK_RED = '#650d17'
@@ -67,17 +64,17 @@ attribute vec3 along;
 attribute float give;
 /** The wind out of the opening, and how steeply it rises along the folds. */
 vec2 breeze() {
-  float far = dot(position.xy, vec2(5.0, -4.0));
+  float far = dot(position.xy, vec2(2.0, -3.6));
   float strength = 0.6 + 0.4 * sin(windTime * 0.31) * sin(windTime * 0.19 + 1.0);
   float a = far - windTime * 1.15;
   float b = far * 1.9 - windTime * 1.9 + 2.0;
-  return strength * vec2(sin(a) + 0.4 * sin(b), 5.0 * cos(a) + 3.8 * cos(b));
+  return strength * vec2(sin(a) + 0.4 * sin(b), 3.6 * cos(a) + 2.7 * cos(b));
 }`
 
 export function createDrape(THREE: Three, scene: ThreeModule.Object3D): Drape {
   const curveOf = (points: readonly (readonly [number, number])[]) =>
     new THREE.CatmullRomCurve3(points.map(([x, y]) => new THREE.Vector3(x, y, 0)), false, 'centripetal')
-  const stone = curveOf(STONE_EDGE)
+  const hidden = curveOf(HIDDEN_EDGE)
   const free = curveOf(FREE_EDGE)
 
   const positions: number[] = []
@@ -88,15 +85,13 @@ export function createDrape(THREE: Three, scene: ThreeModule.Object3D): Drape {
   const indices: number[] = []
   const point = new THREE.Vector3()
   const place = (u: number, v: number) => {
-    // Gathered at both ends, so everything opens up towards the middle.
-    const open = Math.sin(Math.PI * u) ** 0.8
-    const phase = v * FOLDS * Math.PI * 2 + 0.5 * Math.sin(u * 4)
-    stone.getPointAt(u, point).lerp(free.getPointAt(u), v)
-    // Each fold hangs over the one below.
-    point.y -= 0.35 * FOLD * open * Math.sin(phase) * Math.sin(Math.PI * v)
-    const pinned = THREE.MathUtils.smoothstep(v, 0, 0.12)
-    point.z = DEPTH + open * pinned * (BELLY * Math.sin((Math.PI * v) / 1.4) + FOLD * Math.cos(phase))
-    return { open, light: 0.5 + 0.5 * Math.cos(phase) }
+    // The folds wander a little on their way down, and are deeper where the cloth is drawn together.
+    const phase = v * FOLDS * Math.PI * 2 + 0.7 * Math.sin(u * 5 + v * 3) * (1 - v)
+    hidden.getPointAt(u, point).lerp(free.getPointAt(u), v)
+    // Each fold turns a little over its neighbour, so they are not even waves.
+    point.x += 0.3 * FOLD * Math.sin(phase) * (1 - v)
+    point.z = DEPTH + FOLD * (0.7 + 0.3 * u) * (Math.cos(phase) + 0.3 * Math.cos(phase * 0.5 + 1))
+    return 0.5 + 0.5 * Math.cos(phase)
   }
   for (let i = 0; i <= LENGTHS; i += 1) {
     for (let j = 0; j <= WIDTHS; j += 1) {
@@ -104,14 +99,15 @@ export function createDrape(THREE: Three, scene: ThreeModule.Object3D): Drape {
       const v = j / WIDTHS
       const ahead = (place(Math.min(u + 0.01, 1), v), point.clone())
       ahead.sub((place(Math.max(u - 0.01, 0), v), point)).normalize()
-      const { open, light } = place(u, v)
+      const light = place(u, v)
       positions.push(point.x, point.y, point.z)
       alongs.push(ahead.x, ahead.y, ahead.z)
-      uvs.push(u * 14, 1 - v)
-      // Little light gets into the folds, and under the stone.
-      const shade = (0.42 + 0.58 * light) * (0.6 + 0.4 * THREE.MathUtils.smoothstep(v, 0, 0.3))
+      uvs.push(u * 44, 1 - v)
+      // Little light gets into the folds.
+      const shade = 0.4 + 0.6 * light
       colors.push(shade, shade, shade)
-      gives.push(0.038 * open * v ** 1.2)
+      // It hangs from the top, and the column holds it a little at the foot.
+      gives.push(0.045 * v * Math.sin(Math.PI * Math.min(u, 1) * 0.85))
       if (i === LENGTHS || j === WIDTHS) continue
       const a = i * (WIDTHS + 1) + j
       const b = a + WIDTHS + 1
@@ -139,7 +135,7 @@ export function createDrape(THREE: Three, scene: ThreeModule.Object3D): Drape {
     shader.vertexShader = `${WIND}\n${shader.vertexShader
       // The light moves over the cloth with the wind.
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = normalize(objectNormal - along * breeze().y * give);')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += vec3(-0.6, 0.45, 1.0) * breeze().x * give;')}`
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += vec3(-0.6, 0.0, 0.8) * breeze().x * give;')}`
   }
 
   const mesh = new THREE.Mesh(geometry, material)
