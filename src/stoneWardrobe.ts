@@ -4,9 +4,9 @@ import femaleTrousers from '../img/clothes/female-trousers.webp'
 import maleShirt from '../img/clothes/male-shirt.webp'
 import maleTrousers from '../img/clothes/male-trousers.webp'
 import { ARCH_BRIGHTNESS } from './eveningScene'
-import { createCurtain } from './drape'
 import { createIvy } from './ivy'
 import { CELLS_PAINT } from './stoneCells'
+import { createNicheSky } from './nicheSky'
 import { createStainedGlass } from './stainedGlass'
 import { GARMENT_IDS, type GarmentId } from './clothes'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -32,7 +32,7 @@ const WINDOWS = { left: [-0.374, 2.237, -0.045], middle: [0, 2.46, 0.003], right
 /** The windows in the arch over the second window: the left one is the way back. */
 const ARCH_WINDOWS = { left: [-0.31, 1.86, -0.002], rose: [0, 2.235, -0.004], right: [0.31, 1.855, -0.004] } as const
 const ARCH_WINDOW_SIZE = 0.24
-/** Depth at which a picture hangs: a little before the curtain, so that its shadow falls on it. */
+/** Depth at which a picture hangs: a little inside the ends of the shelves. */
 const PICTURE_DEPTH = -0.13
 /** The part of the width and height that a picture takes: of a niche of the first window, and of a cell. */
 const NICHE_FILL = 0.98
@@ -44,7 +44,7 @@ const LIGHT_DEPTH = 0.03
 const LIGHT_SPILL = 0.07
 
 const FLAT_VERTEX = 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
-/** As if a candle stood in the niche: it brightens the stone and the cloth that are there, so that their grain stays. */
+/** As if a candle stood in the niche: it brightens the stone that is there, so that its grain stays. */
 const LIGHT_FRAGMENT = /* glsl */ `
 uniform vec2 opening;
 uniform float level;
@@ -173,8 +173,8 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
     if (stones) views[view].add(stones)
     scene.add(views[view])
   }
-  // The furniture has no back: one looks through its shelves at a plain blue curtain.
-  const curtains = [createCurtain(THREE, views.wardrobe, true), createCurtain(THREE, views.storage, false)]
+  // The furniture has no back: one looks through its shelves at the night. Both windows share one sky.
+  const sky = createNicheSky(THREE, scene)
   const glass = createStainedGlass(THREE)
   glass.add(views.wardrobe, 'arrowLeft', 'ruby', WINDOWS.left, { isButton: true })
   glass.add(views.wardrobe, 'trefoil', 'emerald', WINDOWS.middle)
@@ -183,7 +183,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
   const flareToWardrobe = glass.add(views.storage, 'arrowLeft', 'ruby', ARCH_WINDOWS.left, { isButton: true, scale: 1.18 })
   glass.add(views.storage, 'rose', 'emerald', ARCH_WINDOWS.rose)
   glass.add(views.storage, 'largeTrefoil', 'sapphire', ARCH_WINDOWS.right)
-  disposables.push(...ivies, ...curtains, glass)
+  disposables.push(...ivies, sky, glass)
 
   // The light of the cells (see stoneCells.ts), so that the stone is the same.
   const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.6)
@@ -365,7 +365,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       // With reduced motion the wardrobe is there at once, after endless seconds, and leaves and light stand still.
       if (sunk === 1 || !Number.isFinite(deltaSeconds)) return
       for (const ivy of ivies) ivy.update(deltaSeconds)
-      for (const curtain of curtains) curtain.update(deltaSeconds)
+      sky.update(deltaSeconds)
       glass.update(deltaSeconds)
       flicker.value += deltaSeconds
     },
@@ -416,7 +416,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       )
       glow.position.set(niche.x, niche.y, LIGHT_DEPTH)
       glow.scale.set(niche.width + 2 * LIGHT_SPILL, niche.height + 2 * LIGHT_SPILL, 1)
-      // The light falls on the stone and the curtain first, then the garment is laid over it in its own colours.
+      // The light falls on the stone and the sky first, then the garment is laid over it in its own colours.
       glow.renderOrder = -2
       disposables.push(map, material, stored.material, glow.material)
       fitInto(garment, ratio, niche, NICHE_FILL)
