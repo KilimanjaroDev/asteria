@@ -62,7 +62,7 @@ void main() {
   // The blending multiplies what is behind by twice this.
   gl_FragColor = vec4(0.5 + 0.5 * glow * level * flame, 1.0);
 }`
-/** The shape of a garment on the curtain behind its empty niche: the cloth a little darker, with an outline stitched in dull gold thread. */
+/** The shape of a garment on the curtain behind its empty niche: the cloth a little darker, with an outline tacked in plain linen thread. */
 const HOLLOW_FRAGMENT = /* glsl */ `
 uniform sampler2D map;
 uniform float level;
@@ -78,9 +78,9 @@ void main() {
     within = min(within, shape(at + wide * vec2(cos(turn), sin(turn))));
   }
   float thread = here * (1.0 - within);
-  // The twist of the thread.
-  float twist = 0.82 + 0.18 * sin((at.x * ratio + at.y) * 420.0);
-  gl_FragColor = vec4(mix(vec3(0.13, 0.02, 0.03), vec3(0.8, 0.6, 0.31) * twist, thread), level * max(0.34 * here, 0.85 * thread));
+  // Long stitches with gaps between them.
+  float stitch = smoothstep(-0.35, 0.05, sin((at.x * ratio - at.y) * 150.0)) * thread;
+  gl_FragColor = vec4(mix(vec3(0.03, 0.025, 0.02), vec3(0.76, 0.69, 0.56), stitch), level * max(0.3 * here, 0.7 * stitch));
 }`
 
 type Three = typeof ThreeModule
@@ -193,7 +193,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
     if (stones) views[view].add(stones)
     scene.add(views[view])
   }
-  // The furniture has no back: one looks through its shelves at a heavy red curtain.
+  // The furniture has no back: one looks through its shelves at a plain dark curtain.
   const curtains = [createCurtain(THREE, views.wardrobe, true), createCurtain(THREE, views.storage, false)]
   const glass = createStainedGlass(THREE)
   glass.add(views.wardrobe, 'arrowLeft', 'ruby', WINDOWS.left, { isButton: true })
