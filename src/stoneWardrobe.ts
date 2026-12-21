@@ -4,6 +4,7 @@ import femaleTrousers from '../img/clothes/female-trousers.webp'
 import maleShirt from '../img/clothes/male-shirt.webp'
 import maleTrousers from '../img/clothes/male-trousers.webp'
 import { ARCH_BRIGHTNESS } from './eveningScene'
+import { createCurtain } from './drape'
 import { createIvy } from './ivy'
 import { CELLS_PAINT } from './stoneCells'
 import { createStainedGlass } from './stainedGlass'
@@ -31,7 +32,7 @@ const WINDOWS = { left: [-0.374, 2.237, -0.045], middle: [0, 2.46, 0.003], right
 /** The windows in the arch over the second window: the left one is the way back. */
 const ARCH_WINDOWS = { left: [-0.31, 1.86, -0.002], rose: [0, 2.235, -0.004], right: [0.31, 1.855, -0.004] } as const
 const ARCH_WINDOW_SIZE = 0.24
-/** Depth at which a picture hangs: a little before the back of the niche, so that its shadow falls on the stone. */
+/** Depth at which a picture hangs: a little before the curtain, so that its shadow falls on it. */
 const PICTURE_DEPTH = -0.13
 /** The part of the width and height that a picture takes: of a niche of the first window, and of a cell. */
 const NICHE_FILL = 0.98
@@ -43,7 +44,7 @@ const LIGHT_DEPTH = 0.03
 const LIGHT_SPILL = 0.07
 
 const FLAT_VERTEX = 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
-/** As if a candle stood in the niche: it brightens the stone that is there, so that its grain stays. */
+/** As if a candle stood in the niche: it brightens the stone and the cloth that are there, so that their grain stays. */
 const LIGHT_FRAGMENT = /* glsl */ `
 uniform vec2 opening;
 uniform float level;
@@ -61,7 +62,7 @@ void main() {
   // The blending multiplies what is behind by twice this.
   gl_FragColor = vec4(0.5 + 0.5 * glow * level * flame, 1.0);
 }`
-/** The shape of a garment sunk a little into the back of its empty niche: shaded where the light comes from, bright at the far edge. */
+/** The shape of a garment on the curtain behind its empty niche: the cloth a little darker, with an outline stitched in dull gold thread. */
 const HOLLOW_FRAGMENT = /* glsl */ `
 uniform sampler2D map;
 uniform float level;
@@ -70,11 +71,16 @@ varying vec2 at;
 float shape(vec2 place) { return smoothstep(0.3, 0.7, texture2D(map, place).a); }
 void main() {
   float here = shape(at);
-  vec2 off = vec2(-1.0 / ratio, 1.0) * 0.016;
-  float shade = 1.0 - (shape(at + off * 0.5) + shape(at + off) + shape(at + off * 1.7)) / 3.0;
-  float shine = 1.0 - shape(at - off * 0.5);
-  vec3 color = mix(vec3(0.24, 0.17, 0.1), vec3(1.0, 0.95, 0.84), shine * (1.0 - shade));
-  gl_FragColor = vec4(color, here * level * max(0.2 + 0.45 * shade, 0.6 * shine));
+  vec2 wide = vec2(1.0 / ratio, 1.0) * 0.011;
+  float within = 1.0;
+  for (int i = 0; i < 8; i++) {
+    float turn = float(i) * 0.7854;
+    within = min(within, shape(at + wide * vec2(cos(turn), sin(turn))));
+  }
+  float thread = here * (1.0 - within);
+  // The twist of the thread.
+  float twist = 0.82 + 0.18 * sin((at.x * ratio + at.y) * 420.0);
+  gl_FragColor = vec4(mix(vec3(0.13, 0.02, 0.03), vec3(0.8, 0.6, 0.31) * twist, thread), level * max(0.34 * here, 0.85 * thread));
 }`
 
 type Three = typeof ThreeModule
@@ -117,7 +123,7 @@ export type StoneWardrobe = Warmable & {
   draw: (renderer: ThreeModule.WebGLRenderer, width: number, height: number, backdrop: Backdrop) => void
   /** Hangs the picture of a garment in its niche, and a copy for the second window. */
   hang: (id: GarmentId) => Promise<void>
-  /** What is on hangs in its lit niche; what is off lies in the second window, and its niche shows only its shape in the stone. */
+  /** What is on hangs in its lit niche; what is off lies in the second window, and its niche shows only its shape on the curtain. */
   mark: (worn: readonly GarmentId[]) => void
   /** A niche, a cell or a round window on the screen, in CSS pixels. */
   placeAt: (place: WardrobePlace, width: number, height: number) => { left: number; top: number; width: number; height: number }
@@ -187,6 +193,8 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
     if (stones) views[view].add(stones)
     scene.add(views[view])
   }
+  // The furniture has no back: one looks through its shelves at a heavy red curtain.
+  const curtains = [createCurtain(THREE, views.wardrobe, true), createCurtain(THREE, views.storage, false)]
   const glass = createStainedGlass(THREE)
   glass.add(views.wardrobe, 'arrowLeft', 'ruby', WINDOWS.left, { isButton: true })
   glass.add(views.wardrobe, 'trefoil', 'emerald', WINDOWS.middle)
@@ -195,7 +203,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
   const flareToWardrobe = glass.add(views.storage, 'arrowLeft', 'ruby', ARCH_WINDOWS.left, { isButton: true, scale: 1.18 })
   glass.add(views.storage, 'rose', 'emerald', ARCH_WINDOWS.rose)
   glass.add(views.storage, 'largeTrefoil', 'sapphire', ARCH_WINDOWS.right)
-  disposables.push(...ivies, glass)
+  disposables.push(...ivies, ...curtains, glass)
 
   // The light of the cells (see stoneCells.ts), so that the stone is the same.
   const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.6)
@@ -380,6 +388,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       // With reduced motion the wardrobe is there at once, after endless seconds, and leaves and light stand still.
       if (sunk === 1 || !Number.isFinite(deltaSeconds)) return
       for (const ivy of ivies) ivy.update(deltaSeconds)
+      for (const curtain of curtains) curtain.update(deltaSeconds)
       glass.update(deltaSeconds)
       flicker.value += deltaSeconds
     },
@@ -440,7 +449,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
           depthWrite: false,
         }),
       )
-      // The light falls on the stone first, then the garment is laid over it in its own colours.
+      // The light falls on the stone and the curtain first, then the garment is laid over it in its own colours.
       glow.renderOrder = -2
       hollow.renderOrder = -1
       disposables.push(map, material, stored.material, glow.material, hollow.material)
