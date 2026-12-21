@@ -34,8 +34,8 @@ const RED = '#8c1a22'
 const DARK_RED = '#650d17'
 const GOLD = '#efbf5e'
 const DARK_GOLD = '#9a6420'
-/** Undyed grey wool with a little of the night in it, and linen thread. */
-const HOMESPUN = '#66707f'
+/** Linen dyed with woad, the blue of simple folk, and undyed thread. */
+const HOMESPUN = '#7fa3bd'
 const THREAD = '#b9ab90'
 
 /** The cloth from the far side (top) to the hem (bottom), with a braid of gold along it that takes `hem` of the height. */
@@ -256,7 +256,7 @@ const CURTAIN_FOLD = 0.045
 const CURTAIN_FOLDS = 11
 
 /**
- * A plain curtain of dark homespun behind the shelves of a window of the Inventory, in place of a stone back: it hangs straight, in
+ * A plain curtain of blue homespun behind the shelves of a window of the Inventory, in place of a stone back: it hangs straight, in
  * one piece, so its folds go on from niche to niche and one seems to look through the furniture. `isTall` lets it
  * go on up behind the small pointed niche of the first window. Under 1000 triangles; it barely stirs.
  */

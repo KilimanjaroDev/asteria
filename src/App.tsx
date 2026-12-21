@@ -905,7 +905,8 @@ function App() {
                       />
                     </>
                   )}
-                  {(showStorage ? GARMENTS[selectedGender].filter((garment) => !worn.includes(garment)) : GARMENTS[selectedGender]).map((garment, index) => (
+                  {/* Things are put on from the second window and taken off in the first; an empty niche is no button. */}
+                  {GARMENTS[selectedGender].filter((garment) => worn.includes(garment) !== showStorage).map((garment, index) => (
                     <button
                       key={`${garment}-${showStorage}`}
                       type="button"

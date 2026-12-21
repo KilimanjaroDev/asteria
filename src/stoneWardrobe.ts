@@ -62,26 +62,6 @@ void main() {
   // The blending multiplies what is behind by twice this.
   gl_FragColor = vec4(0.5 + 0.5 * glow * level * flame, 1.0);
 }`
-/** The shape of a garment on the curtain behind its empty niche: the cloth a little darker, with an outline tacked in plain linen thread. */
-const HOLLOW_FRAGMENT = /* glsl */ `
-uniform sampler2D map;
-uniform float level;
-uniform float ratio;
-varying vec2 at;
-float shape(vec2 place) { return smoothstep(0.3, 0.7, texture2D(map, place).a); }
-void main() {
-  float here = shape(at);
-  vec2 wide = vec2(1.0 / ratio, 1.0) * 0.011;
-  float within = 1.0;
-  for (int i = 0; i < 8; i++) {
-    float turn = float(i) * 0.7854;
-    within = min(within, shape(at + wide * vec2(cos(turn), sin(turn))));
-  }
-  float thread = here * (1.0 - within);
-  // Long stitches with gaps between them.
-  float stitch = smoothstep(-0.35, 0.05, sin((at.x * ratio - at.y) * 150.0)) * thread;
-  gl_FragColor = vec4(mix(vec3(0.03, 0.025, 0.02), vec3(0.76, 0.69, 0.56), stitch), level * max(0.3 * here, 0.7 * stitch));
-}`
 
 type Three = typeof ThreeModule
 type Box = { x: number; y: number; width: number; height: number }
@@ -123,7 +103,7 @@ export type StoneWardrobe = Warmable & {
   draw: (renderer: ThreeModule.WebGLRenderer, width: number, height: number, backdrop: Backdrop) => void
   /** Hangs the picture of a garment in its niche, and a copy for the second window. */
   hang: (id: GarmentId) => Promise<void>
-  /** What is on hangs in its lit niche; what is off lies in the second window, and its niche shows only its shape on the curtain. */
+  /** What is on hangs in its lit niche; what is off lies in the second window, and its niche is empty. */
   mark: (worn: readonly GarmentId[]) => void
   /** A niche, a cell or a round window on the screen, in CSS pixels. */
   placeAt: (place: WardrobePlace, width: number, height: number) => { left: number; top: number; width: number; height: number }
@@ -193,7 +173,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
     if (stones) views[view].add(stones)
     scene.add(views[view])
   }
-  // The furniture has no back: one looks through its shelves at a plain dark curtain.
+  // The furniture has no back: one looks through its shelves at a plain blue curtain.
   const curtains = [createCurtain(THREE, views.wardrobe, true), createCurtain(THREE, views.storage, false)]
   const glass = createStainedGlass(THREE)
   glass.add(views.wardrobe, 'arrowLeft', 'ruby', WINDOWS.left, { isButton: true })
@@ -302,7 +282,6 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
     garment: ThreeModule.Mesh<ThreeModule.PlaneGeometry, ThreeModule.MeshBasicMaterial>
     stored: ThreeModule.Mesh
     light: ThreeModule.Mesh<ThreeModule.PlaneGeometry, ThreeModule.ShaderMaterial>
-    hollow: ThreeModule.Mesh<ThreeModule.PlaneGeometry, ThreeModule.ShaderMaterial>
     ratio: number
     /** Undefined until it is first known. */
     isOn?: boolean
@@ -320,8 +299,6 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
     thing.garment.material.opacity = shown
     thing.light.visible = lit > 0
     thing.light.material.uniforms.level.value = shown
-    thing.hollow.visible = lit < 1
-    thing.hollow.material.uniforms.level.value = 1 - shown
   }
 
   let isDisposed = false
@@ -439,24 +416,13 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       )
       glow.position.set(niche.x, niche.y, LIGHT_DEPTH)
       glow.scale.set(niche.width + 2 * LIGHT_SPILL, niche.height + 2 * LIGHT_SPILL, 1)
-      const hollow = new THREE.Mesh(
-        pictureShape,
-        new THREE.ShaderMaterial({
-          uniforms: { map: { value: map }, level: { value: 1 }, ratio: { value: ratio } },
-          vertexShader: FLAT_VERTEX,
-          fragmentShader: HOLLOW_FRAGMENT,
-          transparent: true,
-          depthWrite: false,
-        }),
-      )
       // The light falls on the stone and the curtain first, then the garment is laid over it in its own colours.
       glow.renderOrder = -2
-      hollow.renderOrder = -1
-      disposables.push(map, material, stored.material, glow.material, hollow.material)
-      for (const thing of [garment, hollow]) fitInto(thing, ratio, niche, NICHE_FILL)
-      views.wardrobe.add(glow, hollow, garment)
+      disposables.push(map, material, stored.material, glow.material)
+      fitInto(garment, ratio, niche, NICHE_FILL)
+      views.wardrobe.add(glow, garment)
       views.storage.add(stored)
-      const thing: Hung = { garment, stored, light: glow, hollow, ratio, lit: 0 }
+      const thing: Hung = { garment, stored, light: glow, ratio, lit: 0 }
       hung.set(id, thing)
       refreshShadows()
     },
