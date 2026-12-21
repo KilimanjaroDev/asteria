@@ -519,7 +519,7 @@ export function CharacterPortrait3D({
         if (wardrobeAsked || !restingRef.current) return
         wardrobeAsked = true
         // The wardrobe is the last model with such pictures.
-        loadStoneWardrobe(THREE, loader)
+        loadStoneWardrobe(THREE, loader, isWoman ? 'woman' : 'man')
           .finally(() => pictureLoader?.dispose())
           .then(async (loaded) => {
             await prepare(loaded)

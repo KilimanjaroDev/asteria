@@ -1,6 +1,8 @@
 import type * as ThreeModule from 'three'
-import shirtPicture from '../img/clothes/shirt.webp'
-import trousersPicture from '../img/clothes/trousers.webp'
+import femaleShirt from '../img/clothes/female-shirt.webp'
+import femaleTrousers from '../img/clothes/female-trousers.webp'
+import maleShirt from '../img/clothes/male-shirt.webp'
+import maleTrousers from '../img/clothes/male-trousers.webp'
 import { ARCH_BRIGHTNESS } from './eveningScene'
 import { createIvy } from './ivy'
 import { CELLS_PAINT } from './stoneCells'
@@ -15,7 +17,10 @@ const NICHES: Record<GarmentId, { x: number; y: number; width: number; height: n
   trousers: { x: 0.405, y: 0.595, width: 0.26, height: 0.98 },
 }
 /** The clothes in the Inventory are drawn pictures; on the figure they are cloth. */
-const PICTURES: Record<GarmentId, string> = { shirt: shirtPicture, trousers: trousersPicture }
+const PICTURES: Record<'woman' | 'man', Record<GarmentId, string>> = {
+  woman: { shirt: femaleShirt, trousers: femaleTrousers },
+  man: { shirt: maleShirt, trousers: maleTrousers },
+}
 /** The cells of the second window, from the top left one on, row by row. */
 const CELL_COLUMNS = [-0.4215, -0.1405, 0.1405, 0.4215] as const
 const CELL_ROWS = 5
@@ -114,7 +119,7 @@ const SINK_SECONDS = 0.65
 /** Seconds the view takes from one window to the other. */
 const SLIDE_SECONDS = 0.7
 
-export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promise<StoneWardrobe> {
+export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer: 'woman' | 'man'): Promise<StoneWardrobe> {
   const { scene: model } = await loader.loadAsync(WARDROBE_URL)
   const scene = new THREE.Scene()
   scene.add(model)
@@ -328,7 +333,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader): Promi
       renderer.autoClear = true
     },
     async hang(id) {
-      const map = await pictureLoader.loadAsync(PICTURES[id])
+      const map = await pictureLoader.loadAsync(PICTURES[wearer][id])
       if (isDisposed) return map.dispose()
       map.colorSpace = THREE.SRGBColorSpace
       map.anisotropy = 4
