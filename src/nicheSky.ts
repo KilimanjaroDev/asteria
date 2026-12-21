@@ -2,7 +2,7 @@ import type * as ThreeModule from 'three'
 
 type Three = typeof ThreeModule
 
-/** The night seen through the shelves of the Inventory: the sky, its stars, and now and then a shooting star. */
+/** The night seen through the shelves of the second window of the Inventory: the sky, its stars, and now and then a shooting star. */
 export type NicheSky = {
   /** Moves the twinkle and the shooting star on; without it the sky stands still. */
   update: (deltaSeconds: number) => void
@@ -10,13 +10,13 @@ export type NicheSky = {
 }
 
 /** The openings of the furniture, with a little to spare behind the stone (metres): the niches, and the small pointed one over them. */
-const HALF = 0.69
-const FOOT = 0.02
+const HALF = 0.67
+const FOOT = 0.05
 const TOP = 1.575
-const UPPER_HALF = 0.2
+const UPPER_HALF = 0.185
 const UPPER_TOP = 2
-/** Behind the shelves, which end at -0.17, with room for the curtain between. */
-const DEPTH = -0.3
+/** Just behind the shelves, which end at -0.17. */
+const DEPTH = -0.2
 
 /** From the height of the zenith down to the horizon: a little lighter than over the main screen, so that brown things stand out. */
 const SKY = [[UPPER_TOP, '#070f30'], [TOP, '#0a1540'], [0.8, '#112557'], [FOOT, '#213b70']] as const

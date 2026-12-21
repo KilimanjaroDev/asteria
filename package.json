@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "build:single": "tsc -b && node scripts/build-single.mjs",
     "textures": "node scripts/compress-textures.mjs",
+    "mosaic": "node scripts/make-mosaic.mjs",
     "lint": "oxlint --ignore-pattern public",
     "preview": "vite preview"
   },
