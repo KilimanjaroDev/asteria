@@ -39,21 +39,23 @@ const NICHE_PANES = [
 /**
  * The cells of the second window: what one sees of the glass through each, measured in the game, column by column and
  * row by row. The drawing lies over them as one picture in its own proportions, every cell showing the next piece of it,
- * so that the stone posts hide nothing; only between the rows a strip of it is left out, never across the face.
+ * across and down, so that the stone hides nothing of it and no strip is left out.
  */
 const CELL_COLUMNS = [[-0.542, -0.321], [-0.258, -0.027], [0.025, 0.258], [0.321, 0.542]]
 const CELL_ROWS = [[1.206, 1.42], [0.931, 1.145], [0.654, 0.859], [0.379, 0.571], [0.103, 0.283]]
-/** The fox fills the width; the height of the drawing in its pixels at the top of each row of cells. */
-const FOX_WIDTH = 539
-const FOX_ROW_TOPS = [13, 140, 283, 405, 600]
-const foxScale = FOX_WIDTH / CELL_COLUMNS.reduce((sum, [left, right]) => sum + right - left, 0)
-const CELL_PANES = CELL_ROWS.flatMap(([bottom, top], row) => {
-  let from = 0
-  return CELL_COLUMNS.map(([left, right]) => {
-    const pane = { open: [left, bottom, right, top], border: '', from: [from, from + (right - left) * foxScale, FOX_ROW_TOPS[row]] }
+/** The part of the fox that is shown, in the pixels of the drawing: its own frame at the sides and the ribbon with the year over the head are left out. */
+const FOX = { left: 16, right: 523, top: 98 }
+const foxScale = (FOX.right - FOX.left) / CELL_COLUMNS.reduce((sum, [left, right]) => sum + right - left, 0)
+let foxTop = FOX.top
+const CELL_PANES = CELL_ROWS.flatMap(([bottom, top]) => {
+  let from = FOX.left
+  const row = CELL_COLUMNS.map(([left, right]) => {
+    const pane = { open: [left, bottom, right, top], border: '', from: [from, from + (right - left) * foxScale, foxTop] }
     from += (right - left) * foxScale
     return pane
   })
+  foxTop += (top - bottom) * foxScale
+  return row
 })
 
 /**
