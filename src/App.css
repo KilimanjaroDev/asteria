@@ -834,30 +834,6 @@
   outline-offset: -2px;
 }
 
-/* Something waits in the Quest Log: its cell breathes with warm light until it is opened. The light is laid
-   over the stone so that the thing in the cell keeps its shape, and glows round the opening too. */
-.home-tab--news::after {
-  position: absolute;
-  inset: 17.5% 14% 23.5%;
-  border-radius: 4px;
-  background: radial-gradient(ellipse at 50% 58%, rgba(255, 200, 90, 0.95), rgba(240, 145, 35, 0.6) 55%, rgba(210, 110, 20, 0.2));
-  box-shadow: 0 0 9px 2px rgba(255, 176, 60, 0.6);
-  content: '';
-  mix-blend-mode: overlay;
-  pointer-events: none;
-  animation: tab-news 2400ms ease-in-out infinite alternate;
-}
-
-@keyframes tab-news {
-  from {
-    opacity: 0.1;
-  }
-
-  to {
-    opacity: 0.85;
-  }
-}
-
 /* On the plate at the foot of the cell. */
 .home-tab__name {
   position: absolute;
@@ -1610,7 +1586,14 @@
   flex: none;
 }
 
-/* The Quest Log: what waits for the player and what it pays. */
+/* The Quest Log: what waits for the player and what it pays, from the top of the screen down; the figure is not
+   drawn while it is open. */
+.stats-panel.quest-panel {
+  grid-row: 1 / span 2;
+  align-self: start;
+  margin: max(12px, env(safe-area-inset-top)) 0 0;
+}
+
 .quest-list {
   display: grid;
   gap: 8px;
@@ -2982,11 +2965,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* Still, the cell of the Quest Log keeps its light while something waits there. */
-  .home-tab--news::after {
-    opacity: 0.75;
-  }
-
   .loading-sky__crest::before,
   .brand,
   .couple-art,
@@ -2999,7 +2977,6 @@
   .stats-panel,
   .stat-card__added,
   .stats-summary__free .is-glowing,
-  .home-tab--news::after,
   .auth-card--body,
   .body-panel,
   .body-panel__name,

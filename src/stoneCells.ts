@@ -14,8 +14,11 @@ type Three = typeof ThreeModule
 export type StoneCells = Warmable & {
   /** True when the cells stand in their place, so that the page can label them. */
   readonly inPlace: boolean
-  /** Moves the cells up into the view (`shown`) or down out of it. */
-  update: (deltaSeconds: number, shown: boolean) => void
+  /**
+   * Moves the cells up into the view (`shown`) or down out of it. `news`: something waits in the Quest Log, and
+   * its cell glows behind the scroll; `still`: the glow does not pulse (reduced motion).
+   */
+  update: (deltaSeconds: number, shown: boolean, news?: boolean, still?: boolean) => void
   /** Draws the cells over the finished frame. */
   draw: (renderer: ThreeModule.WebGLRenderer, width: number) => void
   dispose: () => void
@@ -57,6 +60,17 @@ export const CELLS_PAINT = [1.16, 1.135, 1] as const
 const BACK_SHADE = 'vec3(0.58, 0.55, 0.52)'
 const SHADE_FROM = '-0.07'
 const SHADE_FULL = '-0.24'
+
+/**
+ * Warm light behind the scroll of the Quest Log while something waits there: it glows on the stone of the cell
+ * round the scroll, never on the scroll, so that it seems to come from behind it. Its middle in metres (across and
+ * up), how far it reaches across and up, its colour, and the seconds of one breath.
+ */
+const NEWS_GLOW = { x: -0.194, y: 0.33, reach: [0.17, 0.22], colour: [1.0, 0.56, 0.16], breath: 4.8 } as const
+/** The glow at the top of a breath, and with reduced motion, and how fast it comes and goes (per second). */
+const NEWS_FULL = 3.4
+const NEWS_STILL = 2.4
+const NEWS_RATE = 3
 
 /** The part of the model in view, in metres, measured in the plane of the cornice. */
 const VIEW_WIDTH = 1.704
@@ -149,16 +163,31 @@ export async function loadStoneCells(THREE: Three, loader: GLTFLoader): Promise<
     })
   }
   place(model, CELLS_PAINT)
+  const newsGlow = { value: 0 }
+  const [glowX, glowY] = [NEWS_GLOW.x.toFixed(3), NEWS_GLOW.y.toFixed(3)]
+  const [reachX, reachY] = NEWS_GLOW.reach.map((reach) => reach.toFixed(3))
   model.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return
     const material = object.material as ThreeModule.MeshStandardMaterial
     material.onBeforeCompile = (shader) => {
-      shader.vertexShader = `varying float vDepth;\n${shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDepth = position.z;')}`
-      shader.fragmentShader = `varying float vDepth;\n${shader.fragmentShader.replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>\ndiffuseColor.rgb *= mix(vec3(1.0), ${BACK_SHADE}, 1.0 - smoothstep(${SHADE_FULL}, ${SHADE_FROM}, vDepth));`,
-      )}`
+      shader.uniforms.newsGlow = newsGlow
+      shader.vertexShader = `varying vec3 vSpot;\n${shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position;')}`
+      shader.fragmentShader = `varying vec3 vSpot;\nuniform float newsGlow;\n${shader.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>\ndiffuseColor.rgb *= mix(vec3(1.0), ${BACK_SHADE}, 1.0 - smoothstep(${SHADE_FULL}, ${SHADE_FROM}, vSpot.z));`,
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+          {
+            vec2 off = (vSpot.xy - vec2(${glowX}, ${glowY})) / vec2(${reachX}, ${reachY});
+            float inside = 1.0 - smoothstep(${SHADE_FULL}, ${SHADE_FROM}, vSpot.z);
+            totalEmissiveRadiance += vec3(${NEWS_GLOW.colour.join(', ')}) * newsGlow * inside * exp(-dot(off, off) * 2.2) * diffuseColor.rgb;
+          }`,
+        )}`
     }
+    material.customProgramCacheKey = () => 'stone-cells'
   })
 
   const shadowPicture = new THREE.CanvasTexture(paintShadow())
@@ -230,6 +259,9 @@ export async function loadStoneCells(THREE: Three, loader: GLTFLoader): Promise<
 
   /** Seconds since the cells were called for. */
   let risen = 0
+  /** Seconds of the breath of the glow, and how much of it is there now. */
+  let breathing = 0
+  let glowShare = 0
   const progress = () => THREE.MathUtils.clamp((risen - RISE_DELAY) / RISE_SECONDS, 0, 1)
 
   return {
@@ -245,8 +277,13 @@ export async function loadStoneCells(THREE: Three, loader: GLTFLoader): Promise<
     get inPlace() {
       return progress() === 1
     },
-    update(deltaSeconds, shown) {
+    update(deltaSeconds, shown, news = false, still = false) {
       risen = shown ? Math.min(risen + deltaSeconds, RISE_DELAY + RISE_SECONDS) : 0
+      const step = Number.isFinite(deltaSeconds) ? deltaSeconds : 0
+      glowShare = still ? Number(news) : THREE.MathUtils.clamp(glowShare + (news ? 1 : -1) * NEWS_RATE * step, 0, 1)
+      breathing = (breathing + step) % NEWS_GLOW.breath
+      const breath = 0.5 - 0.5 * Math.cos((2 * Math.PI * breathing) / NEWS_GLOW.breath)
+      newsGlow.value = glowShare * (still ? NEWS_STILL : NEWS_FULL * (0.12 + 0.88 * breath))
     },
     draw(renderer, width) {
       if (progress() === 0) return

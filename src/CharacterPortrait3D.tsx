@@ -55,6 +55,10 @@ type CharacterPortrait3DProps = {
   wardrobeOpen?: boolean
   /** The Inventory shows its second window, with the things that are not worn. */
   storageOpen?: boolean
+  /** Something waits in the Quest Log: its stone cell glows behind the scroll. */
+  questNews?: boolean
+  /** The figure is not drawn, only the scene round it (while the Quest Log is open). */
+  figureHidden?: boolean
   /** The clothes that are on. */
   worn?: readonly GarmentId[]
   /** All clothes there are for this figure; they hang in the wardrobe. */
@@ -371,6 +375,8 @@ export function CharacterPortrait3D({
   resting = false,
   wardrobeOpen = false,
   storageOpen = false,
+  questNews = false,
+  figureHidden = false,
   worn = NO_GARMENTS,
   garments = NO_GARMENTS,
   nichesRef,
@@ -394,6 +400,8 @@ export function CharacterPortrait3D({
   const restingRef = useRef(resting)
   const wardrobeOpenRef = useRef(wardrobeOpen)
   const storageOpenRef = useRef(storageOpen)
+  const questNewsRef = useRef(questNews)
+  const figureHiddenRef = useRef(figureHidden)
   const wornRef = useRef(worn)
   const garmentsRef = useRef(garments)
   /** Puts on the wanted clothes; set once the model is loaded. */
@@ -426,8 +434,10 @@ export function CharacterPortrait3D({
     restingRef.current = resting
     wardrobeOpenRef.current = wardrobeOpen
     storageOpenRef.current = storageOpen
+    questNewsRef.current = questNews
+    figureHiddenRef.current = figureHidden
     redrawRef.current?.()
-  }, [closeUp, stepBack, turnable, faceEditing, focus, resting, wardrobeOpen, storageOpen])
+  }, [closeUp, stepBack, turnable, faceEditing, focus, resting, wardrobeOpen, storageOpen, questNews, figureHidden])
 
   useEffect(() => {
     const host = hostRef.current
@@ -1046,7 +1056,7 @@ export function CharacterPortrait3D({
         if (morphs) shownMorphs = wobble.follow(morphs, deltaSeconds, !isFullBody)
 
         evening?.update(deltaSeconds, camera, closeUpProgress)
-        cells?.update(deltaSeconds, restingRef.current)
+        cells?.update(deltaSeconds, restingRef.current, questNewsRef.current)
         wardrobe?.update(deltaSeconds, wardrobeOpenRef.current, storageOpenRef.current)
         mixer.update(deltaSeconds)
         stance?.update(deltaSeconds)
@@ -1179,10 +1189,11 @@ export function CharacterPortrait3D({
         // The stance places the arms itself.
         spreadArms(stance ? 0 : (looks?.armSpread ?? 0))
         rehearsals.shift()?.()
+        model.visible = !figureHiddenRef.current
         renderer.render(scene, camera)
         // With reduced motion the cells and the wardrobe are there at once.
         if (prefersReducedMotion) {
-          cells?.update(Infinity, restingRef.current)
+          cells?.update(Infinity, restingRef.current, questNewsRef.current, true)
           wardrobe?.update(Infinity, wardrobeOpenRef.current, storageOpenRef.current)
         }
         cells?.draw(renderer, container.clientWidth)

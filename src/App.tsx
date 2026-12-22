@@ -832,7 +832,7 @@ function App() {
 
           {showBodyScreen && selectedGender ? (
             <form className="body-form" onSubmit={showStatsScreen ? handleStatsSubmit : showGoalScreen ? handleGoalSubmit : handleBodySubmit}>
-              {showHomeScreen && selectedGoal && (
+              {showHomeScreen && selectedGoal && !showQuestScreen && (
                 // A new key: the 3D view has set its own place and size on the one on the steps.
                 <div key={showSection ? 'section' : 'steps'} ref={showSection ? undefined : stoneRef} className={showSection ? 'player-heading' : 'home-steps'}>
                   <header className={`home-header home-header--${selectedGoal}`}>
@@ -870,7 +870,7 @@ function App() {
                     <button
                       key={tab}
                       type="button"
-                      className={`home-tab${tab === 'quests' && questNews ? ' home-tab--news' : ''}`}
+                      className="home-tab"
                       lang={language}
                       onClick={
                         tab === 'player'
@@ -914,6 +914,8 @@ function App() {
                   resting={showHomeScreen && !showSection}
                   wardrobeOpen={showInventory}
                   storageOpen={showInventory && showStorage}
+                  questNews={questNews}
+                  figureHidden={showQuestScreen}
                   worn={worn}
                   garments={GARMENTS[selectedGender]}
                   nichesRef={nichesRef}
