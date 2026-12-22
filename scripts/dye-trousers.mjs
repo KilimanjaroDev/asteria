@@ -1,7 +1,7 @@
 // Makes the trousers of the man and the woman of dark sackcloth: weaves the cloth picture of both models
-// (public/models/clothes/*-trousers.glb, the image "trousers_weave") and dyes the drawings of the Inventory
-// (img/clothes/*-trousers.webp) from the user's drawings img/1_pants.png and img/2_pants.png. The shape stays as it is.
-// The woman's drawing is already of sackcloth, so it is only cut out by its outline, never dyed.
+// (public/models/clothes/*-trousers.glb, the image "trousers_weave") and cuts the picture of the Inventory
+// (img/clothes/*-trousers.webp) from the user's drawing img/2_pants.png, which is already of sackcloth and is the
+// same for the man and the woman.
 // Run `npm run trousers` after a new export of the trousers, which brings the old cloth back.
 import fs from 'node:fs'
 import sharp from 'sharp'
@@ -105,84 +105,6 @@ function replaceImage(file, name, picture) {
   fs.writeFileSync(file, Buffer.concat([head, text, binaryHead, ...chunks]))
 }
 
-/**
- * The drawing of the Inventory: the user's drawing dyed (its light and shade stay, the colour becomes that of the
- * sackcloth, a little coarser in grain), then cut to the garment and made 512 pixels at most, as the other pictures.
- */
-async function dyeDrawing(from, to) {
-  const { data, info } = await sharp(from).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
-  const { width, height } = info
-  const count = width * height
-  let mean = 0
-  let solid = 0
-  for (let i = 0; i < count; i += 1) {
-    if (data[i * 4 + 3] < 200) continue
-    mean += (toLight(data[i * 4]) * 0.3 + toLight(data[i * 4 + 1]) * 0.55 + toLight(data[i * 4 + 2]) * 0.15)
-    solid += 1
-  }
-  mean /= solid
-  // The drawings are seen without the warm light of the evening, so they are a little warmer themselves, to look like the trousers on the figure.
-  const target = SACKCLOTH.map(toLight).map((value, k) => value * [1.1, 1, 0.86][k])
-  const color = new Float32Array(count * 3)
-  const isKnown = new Uint8Array(count)
-  for (let i = 0; i < count; i += 1) {
-    if (data[i * 4 + 3] <= 200) continue
-    const x = i % width
-    const y = Math.floor(i / width)
-    const brightness = (toLight(data[i * 4]) * 0.3 + toLight(data[i * 4 + 1]) * 0.55 + toLight(data[i * 4 + 2]) * 0.15) / mean
-    // The coarse grain of jute: short uneven threads across and down.
-    const grain = 1 + 0.09 * (random(Math.floor(x / 3), Math.floor(y / 9), 5) - 0.5) + 0.09 * (random(Math.floor(x / 9), Math.floor(y / 3), 6) - 0.5)
-    for (let k = 0; k < 3; k += 1) color[i * 3 + k] = 255 * clamp(target[k] * brightness * grain) ** (1 / 2.2)
-    isKnown[i] = 1
-  }
-  // The colour of the edge is carried outwards, so that no halo shows when the picture is made smaller.
-  let box = [width, height, 0, 0]
-  for (let i = 0; i < count; i += 1) {
-    if (data[i * 4 + 3] <= 8) continue
-    const x = i % width
-    const y = Math.floor(i / width)
-    box = [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y)]
-  }
-  for (let round = 0; round < 24; round += 1) {
-    const added = []
-    for (let i = 0; i < count; i += 1) {
-      if (isKnown[i]) continue
-      const x = i % width
-      const sum = [0, 0, 0]
-      let near = 0
-      for (const other of [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width]) {
-        if (other < 0 || other >= count || !isKnown[other]) continue
-        near += 1
-        for (let k = 0; k < 3; k += 1) sum[k] += color[other * 3 + k]
-      }
-      if (near) added.push([i, sum.map((value) => value / near)])
-    }
-    for (const [i, value] of added) {
-      isKnown[i] = 1
-      color.set(value, i * 3)
-    }
-  }
-  const rgb = Buffer.alloc(count * 3)
-  const alpha = Buffer.alloc(count)
-  for (let i = 0; i < count; i += 1) {
-    alpha[i] = data[i * 4 + 3] < 8 ? 0 : data[i * 4 + 3]
-    for (let k = 0; k < 3; k += 1) rgb[i * 3 + k] = isKnown[i] ? color[i * 3 + k] : 60
-  }
-  const left = Math.max(box[0] - 4, 0)
-  const top = Math.max(box[1] - 4, 0)
-  const cut = { left, top, width: Math.min(box[2] + 5, width) - left, height: Math.min(box[3] + 5, height) - top }
-  const size = { width: 512, height: 512, fit: 'inside' }
-  const colours = await sharp(rgb, { raw: { width, height, channels: 3 } }).extract(cut).resize(size).raw().toBuffer({ resolveWithObject: true })
-  const clear = await sharp(alpha, { raw: { width, height, channels: 1 } }).extract(cut).resize(size).toColourspace('b-w').raw().toBuffer({ resolveWithObject: true })
-  const pixels = colours.info.width * colours.info.height
-  const out = Buffer.alloc(pixels * 4)
-  for (let i = 0; i < pixels; i += 1) {
-    for (let k = 0; k < 3; k += 1) out[i * 4 + k] = colours.data[i * 3 + k]
-    out[i * 4 + 3] = clear.data[i * clear.info.channels]
-  }
-  await sharp(out, { raw: { width: colours.info.width, height: colours.info.height, channels: 4 } }).webp({ quality: 90, exact: true }).toFile(to)
-}
-
 // Cuts a drawing that already has its colours by its outline (the faint haze round it is dropped) to 512 pixels.
 async function cutDrawing(from, to) {
   const { data, info } = await sharp(from).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
@@ -208,5 +130,4 @@ async function cutDrawing(from, to) {
 
 const cloth = await weave()
 for (const who of ['male', 'female']) replaceImage(`public/models/clothes/${who}-trousers.glb`, 'trousers_weave', cloth)
-await dyeDrawing('img/1_pants.png', 'img/clothes/male-trousers.webp')
-await cutDrawing('img/2_pants.png', 'img/clothes/female-trousers.webp')
+for (const who of ['male', 'female']) await cutDrawing('img/2_pants.png', `img/clothes/${who}-trousers.webp`)
