@@ -38,25 +38,20 @@ const NICHE_PANES = [
 
 /**
  * The cells of the second window: what one sees of the glass through each, measured in the game, column by column and
- * row by row. The drawing lies over them as one picture in its own proportions, every cell showing the next piece of it,
- * across and down, so that the stone hides nothing of it and no strip is left out.
+ * row by row. The drawing lies behind the whole furniture as one picture in its own proportions, and the stone of the
+ * cells covers what is behind it: the picture is never moved apart by the posts and shelves.
  */
 const CELL_COLUMNS = [[-0.542, -0.321], [-0.258, -0.027], [0.025, 0.258], [0.321, 0.542]]
 const CELL_ROWS = [[1.206, 1.42], [0.931, 1.145], [0.654, 0.859], [0.379, 0.571], [0.103, 0.283]]
 /** The part of the fox that is shown, in the pixels of the drawing: its own frame at the sides and the ribbon with the year over the head are left out. */
-const FOX = { left: 16, right: 523, top: 98 }
-const foxScale = (FOX.right - FOX.left) / CELL_COLUMNS.reduce((sum, [left, right]) => sum + right - left, 0)
-let foxTop = FOX.top
-const CELL_PANES = CELL_ROWS.flatMap(([bottom, top]) => {
-  let from = FOX.left
-  const row = CELL_COLUMNS.map(([left, right]) => {
-    const pane = { open: [left, bottom, right, top], border: '', from: [from, from + (right - left) * foxScale, foxTop] }
-    from += (right - left) * foxScale
-    return pane
-  })
-  foxTop += (top - bottom) * foxScale
-  return row
-})
+const FOX = { left: 22, right: 518, top: 122 }
+const [foxLeft, foxRight, foxTop] = [CELL_COLUMNS[0][0], CELL_COLUMNS.at(-1)[1], CELL_ROWS[0][1]]
+const foxScale = (FOX.right - FOX.left) / (foxRight - foxLeft)
+const CELL_PANES = CELL_ROWS.flatMap(([bottom, top]) => CELL_COLUMNS.map(([left, right]) => ({
+  open: [left, bottom, right, top],
+  border: '',
+  from: [FOX.left + (left - foxLeft) * foxScale, FOX.left + (right - foxLeft) * foxScale, FOX.top + (foxTop - top) * foxScale],
+})))
 
 /**
  * The two windows. Metres of the furniture; the same numbers are in src/mosaicGlass.ts. `hidden` is how far the glass goes
