@@ -23,6 +23,7 @@ import { HERITAGES, HERITAGE_IDS, randomFace, type FaceSliderValues, type Herita
 import { PlayerPanel } from './PlayerPanel'
 import { START_PROGRESS, XP_PER_LEVEL, completeQuests, levelOf, xpInLevel } from './progress'
 import { QuestPanel } from './QuestPanel'
+import { Coin } from './PlayerProgress'
 import { ResetButton } from './ResetButton'
 import { StatsPanel } from './StatsPanel'
 import { NO_STAT_POINTS, changeStat, freeStatPoints, shareStatPoints, type StatPoints } from './stats'
@@ -848,6 +849,13 @@ function App() {
                     </p>
                   </header>
                 </div>
+              )}
+              {showHomeScreen && !showSection && !showInventory && (
+                // The gold of the player, in the top right corner, opposite the gear.
+                <p className="home-gold" aria-label={`${text.gold}: ${progress.gold}`}>
+                  <Coin />
+                  <strong key={progress.gold} aria-hidden="true">{progress.gold}</strong>
+                </p>
               )}
               {showHomeScreen && !showSection && !showInventory && (
                 <button type="button" className="settings-button" aria-label={text.settings} aria-haspopup="dialog" onClick={() => setShowSettings(true)}>

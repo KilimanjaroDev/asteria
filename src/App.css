@@ -670,6 +670,43 @@
   animation-delay: 150ms;
 }
 
+/* The gold of the player, in the top right corner over the stone of the arch: the coin in its own colours, the
+   number cut into the stone like the name on the steps. It flares up when the gold changes. */
+.home-gold {
+  position: absolute;
+  z-index: 2;
+  top: max(4px, env(safe-area-inset-top));
+  right: 10px;
+  display: flex;
+  height: 48px;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: #2b1a10;
+  pointer-events: none;
+  animation: goal-in 900ms ease-out 1400ms backwards;
+}
+
+.home-gold .coin {
+  width: 26px;
+  height: 26px;
+  filter: drop-shadow(0 1px 1px rgba(43, 26, 16, 0.45));
+}
+
+.home-gold strong {
+  font-size: 21px;
+  font-variant-numeric: tabular-nums lining-nums;
+  text-shadow: 0 1px 0 rgba(255, 240, 214, 0.7);
+  animation: gold-flare 900ms ease-out;
+}
+
+@keyframes gold-flare {
+  from {
+    color: #b07a1e;
+    text-shadow: 0 0 10px rgba(255, 196, 84, 0.95), 0 1px 0 rgba(255, 240, 214, 0.7);
+  }
+}
+
 /* A gear, faint as if scratched into the stone of the arch. */
 .settings-button {
   position: absolute;
@@ -3048,6 +3085,8 @@
   .stats-panel,
   .stat-card__added,
   .stats-summary__free .is-glowing,
+  .home-gold,
+  .home-gold strong,
   .auth-card--body,
   .body-panel,
   .body-panel__name,
