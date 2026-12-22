@@ -9,6 +9,7 @@
     "build:single": "tsc -b && node scripts/build-single.mjs",
     "textures": "node scripts/compress-textures.mjs",
     "mosaic": "node scripts/make-mosaic.mjs",
+    "trousers": "node scripts/dye-trousers.mjs",
     "lint": "oxlint --ignore-pattern public",
     "preview": "vite preview"
   },
