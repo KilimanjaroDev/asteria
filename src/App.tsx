@@ -21,7 +21,7 @@ import { MagicChoices } from './MagicChoices'
 import { HAIR_STYLE_IDS, hairUrl, type HairStyleId } from './hairStyles'
 import { HERITAGES, HERITAGE_IDS, randomFace, type FaceSliderValues, type HeritageId } from './faceShape'
 import { PlayerPanel } from './PlayerPanel'
-import { START_PROGRESS, completeQuests } from './progress'
+import { START_PROGRESS, XP_PER_LEVEL, completeQuests, levelOf, xpInLevel } from './progress'
 import { QuestPanel } from './QuestPanel'
 import { ResetButton } from './ResetButton'
 import { StatsPanel } from './StatsPanel'
@@ -837,7 +837,12 @@ function App() {
                 <div key={showSection ? 'section' : 'steps'} ref={showSection ? undefined : stoneRef} className={showSection ? 'player-heading' : 'home-steps'}>
                   <header className={`home-header home-header--${selectedGoal}`}>
                     <PathEmblem goal={selectedGoal} />
-                    <h2 className={`home-header__name${playerName.length > 12 ? ' home-header__name--long' : ''}`} id="body-screen-title">{playerName}</h2>
+                    <div className="home-header__title">
+                      <h2 className={`home-header__name${playerName.length > 12 ? ' home-header__name--long' : ''}`} id="body-screen-title">{playerName}</h2>
+                      <span className="level-badge" aria-label={`${text.level} ${levelOf(progress.xp)}`}>
+                        <span aria-hidden="true">{levelOf(progress.xp)}</span>
+                      </span>
+                    </div>
                     <p className="home-header__path">
                       {text.pathOf} <span lang={language}>{text[`${selectedGoal}Path`]}</span>
                     </p>
@@ -863,6 +868,22 @@ function App() {
                   onEffectsSet={() => void pickSound.play()}
                   onClose={() => setShowSettings(false)}
                 />
+              )}
+              {showHomeScreen && !showSection && (
+                // The experience towards the next level, along the ledge of the cells under the steps.
+                <div
+                  className="home-xp"
+                  role="meter"
+                  aria-label={text.experience}
+                  aria-valuemin={0}
+                  aria-valuemax={XP_PER_LEVEL}
+                  aria-valuenow={xpInLevel(progress.xp)}
+                  aria-valuetext={`${xpInLevel(progress.xp)} / ${XP_PER_LEVEL} XP`}
+                >
+                  <span className="home-xp__track">
+                    <span className="home-xp__bar" style={{ width: `${(100 * xpInLevel(progress.xp)) / XP_PER_LEVEL}%` }} />
+                  </span>
+                </div>
               )}
               {showHomeScreen && !showSection && (
                 <nav className="home-tabs" aria-label={text.homeTabs} inert={showInventory}>
