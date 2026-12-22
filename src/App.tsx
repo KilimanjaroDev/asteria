@@ -21,6 +21,8 @@ import { MagicChoices } from './MagicChoices'
 import { HAIR_STYLE_IDS, hairUrl, type HairStyleId } from './hairStyles'
 import { HERITAGES, HERITAGE_IDS, randomFace, type FaceSliderValues, type HeritageId } from './faceShape'
 import { PlayerPanel } from './PlayerPanel'
+import { START_PROGRESS, completeQuests } from './progress'
+import { QuestPanel } from './QuestPanel'
 import { ResetButton } from './ResetButton'
 import { StatsPanel } from './StatsPanel'
 import { NO_STAT_POINTS, changeStat, freeStatPoints, shareStatPoints, type StatPoints } from './stats'
@@ -215,6 +217,14 @@ const translations = {
     playerTab: 'Player',
     questsTab: 'Quest Log',
     libraryTab: 'Library',
+    questNews: 'something new',
+    level: 'Level',
+    experience: 'Experience',
+    gold: 'Gold',
+    reward: 'Reward',
+    questDone: 'Done',
+    dressQuest: 'Get Dressed',
+    dressQuestText: 'Put on the shirt and the trousers in the Inventory.',
     selfGrowthPath: 'Seeker',
     fitnessPath: 'Warrior',
     knowledgePath: 'Wizard',
@@ -407,6 +417,14 @@ const translations = {
     playerTab: 'Герой',
     questsTab: 'Квест лог',
     libraryTab: 'Бібліотека',
+    questNews: 'є щось нове',
+    level: 'Рівень',
+    experience: 'Досвід',
+    gold: 'Золото',
+    reward: 'Нагорода',
+    questDone: 'Виконано',
+    dressQuest: 'Одягтися',
+    dressQuestText: 'Вдягни сорочку й штани в Інвентарі.',
     selfGrowthPath: 'Шукача',
     fitnessPath: 'Воїна',
     knowledgePath: 'Мага',
@@ -506,6 +524,14 @@ function App() {
   const [showHomeScreen, setShowHomeScreen] = useState(false)
   /** The Player section, opened from the main screen. */
   const [showPlayerScreen, setShowPlayerScreen] = useState(false)
+  /** The Quest Log, opened from the main screen in the same way. */
+  const [showQuestScreen, setShowQuestScreen] = useState(false)
+  /** A section of the main screen is open over the scene, with the camera on the figure. */
+  const showSection = showPlayerScreen || showQuestScreen
+  /** Gold, experience and the quests that are done. */
+  const [progress, setProgress] = useState(START_PROGRESS)
+  /** Something in the Quest Log waits for the player: its cell pulses until it is opened. */
+  const [questNews, setQuestNews] = useState(true)
   /** The Inventory: the stone wardrobe over the main screen. */
   const [showInventory, setShowInventory] = useState(false)
   /** The second window of the Inventory, with the things that are not worn. */
@@ -545,7 +571,7 @@ function App() {
 
   useLayoutEffect(() => {
     if (showLookScreen || showBodyScreen || showGoalScreen) window.scrollTo(0, 0)
-  }, [showLookScreen, lookStep, showBodyScreen, showGoalScreen, showPlayerScreen])
+  }, [showLookScreen, lookStep, showBodyScreen, showGoalScreen, showSection])
 
   useEffect(() => {
     applySound(loadSoundSettings())
@@ -573,7 +599,19 @@ function App() {
   /** Puts a garment on, or takes it off. */
   function pickGarment(garment: GarmentId) {
     void pickSound.play()
-    setWorn((now) => (now.includes(garment) ? now.filter((other) => other !== garment) : [...now, garment]))
+    const next = worn.includes(garment) ? worn.filter((other) => other !== garment) : [...worn, garment]
+    setWorn(next)
+    if (!selectedGender) return
+    // A quest is paid the moment it is done, and the Quest Log has news.
+    const paid = completeQuests(progress, { worn: next, garments: GARMENTS[selectedGender] })
+    if (paid === progress) return
+    setProgress(paid)
+    setQuestNews(true)
+  }
+
+  function openQuestLog() {
+    setShowQuestScreen(true)
+    setQuestNews(false)
   }
 
   function showPrototypeMessage(message: string) {
@@ -769,7 +807,7 @@ function App() {
         src={homeMusic}
       />
       <section
-        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showHairScreen ? ' auth-card--hair' : ''}${showFaceScreen && !showBodyScreen ? ' auth-card--face' : ''}${showBodyScreen ? ' auth-card--body' : ''}${showBodyScreen && !showGoalScreen && !showHomeScreen ? ' auth-card--build' : ''}${showHomeScreen && !showPlayerScreen ? ' auth-card--home' : ''}${showInventory ? ' auth-card--inventory' : ''}${showGoalScreen || showPlayerScreen ? ' auth-card--goal' : ''}${showStatsScreen || showPlayerScreen ? ' auth-card--stats' : ''}${sceneSettled ? ' auth-card--settled' : ''}`}
+        className={`auth-card${showNameScreen ? ' auth-card--onboarding' : ''}${showCharacterScreen ? ' auth-card--character-creation' : ''}${showLookScreen ? ' auth-card--look' : ''}${showHairScreen ? ' auth-card--hair' : ''}${showFaceScreen && !showBodyScreen ? ' auth-card--face' : ''}${showBodyScreen ? ' auth-card--body' : ''}${showBodyScreen && !showGoalScreen && !showHomeScreen ? ' auth-card--build' : ''}${showHomeScreen && !showSection ? ' auth-card--home' : ''}${showInventory ? ' auth-card--inventory' : ''}${showGoalScreen || showSection ? ' auth-card--goal' : ''}${showStatsScreen || showSection ? ' auth-card--stats' : ''}${sceneSettled ? ' auth-card--settled' : ''}`}
         aria-labelledby={showBodyScreen ? 'body-screen-title' : showLookScreen ? 'look-screen-title' : showCharacterScreen ? 'character-screen-title' : showNameScreen ? 'name-screen-title' : 'brand-title'}
       >
         <img className="card-corner card-corner--top-left" src={cornerImage} alt="" aria-hidden="true" />
@@ -796,7 +834,7 @@ function App() {
             <form className="body-form" onSubmit={showStatsScreen ? handleStatsSubmit : showGoalScreen ? handleGoalSubmit : handleBodySubmit}>
               {showHomeScreen && selectedGoal && (
                 // A new key: the 3D view has set its own place and size on the one on the steps.
-                <div key={showPlayerScreen ? 'player' : 'steps'} ref={showPlayerScreen ? undefined : stoneRef} className={showPlayerScreen ? 'player-heading' : 'home-steps'}>
+                <div key={showSection ? 'section' : 'steps'} ref={showSection ? undefined : stoneRef} className={showSection ? 'player-heading' : 'home-steps'}>
                   <header className={`home-header home-header--${selectedGoal}`}>
                     <PathEmblem goal={selectedGoal} />
                     <h2 className={`home-header__name${playerName.length > 12 ? ' home-header__name--long' : ''}`} id="body-screen-title">{playerName}</h2>
@@ -806,7 +844,7 @@ function App() {
                   </header>
                 </div>
               )}
-              {showHomeScreen && !showPlayerScreen && !showInventory && (
+              {showHomeScreen && !showSection && !showInventory && (
                 <button type="button" className="settings-button" aria-label={text.settings} aria-haspopup="dialog" onClick={() => setShowSettings(true)}>
                   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                     <path
@@ -826,17 +864,26 @@ function App() {
                   onClose={() => setShowSettings(false)}
                 />
               )}
-              {showHomeScreen && !showPlayerScreen && (
+              {showHomeScreen && !showSection && (
                 <nav className="home-tabs" aria-label={text.homeTabs} inert={showInventory}>
                   {HOME_TABS.map((tab) => (
                     <button
                       key={tab}
                       type="button"
-                      className="home-tab"
+                      className={`home-tab${tab === 'quests' && questNews ? ' home-tab--news' : ''}`}
                       lang={language}
-                      onClick={tab === 'player' ? () => setShowPlayerScreen(true) : tab === 'inventory' ? () => moveInventory('wardrobe') : undefined}
+                      onClick={
+                        tab === 'player'
+                          ? () => setShowPlayerScreen(true)
+                          : tab === 'quests'
+                            ? openQuestLog
+                            : tab === 'inventory'
+                              ? () => moveInventory('wardrobe')
+                              : undefined
+                      }
                     >
                       <span className="home-tab__name">{text[`${tab}Tab`]}</span>
+                      {tab === 'quests' && questNews && <span className="visually-hidden">, {text.questNews}</span>}
                     </button>
                   ))}
                 </nav>
@@ -861,10 +908,10 @@ function App() {
                   modelUrl={CHARACTER_MODEL_URLS[selectedGender]}
                   hairUrl={hairUrl(selectedGender, hairStyleId)}
                   framing="fullBody"
-                  closeUp={showGoalScreen || showPlayerScreen}
+                  closeUp={showGoalScreen || showSection}
                   stepBack={showStatsScreen || showHomeScreen}
                   focus={showHomeScreen ? undefined : bodyPart}
-                  resting={showHomeScreen && !showPlayerScreen}
+                  resting={showHomeScreen && !showSection}
                   wardrobeOpen={showInventory}
                   storageOpen={showInventory && showStorage}
                   worn={worn}
@@ -922,8 +969,15 @@ function App() {
 
               {showPlayerScreen && (
                 <>
-                  <PlayerPanel points={statPoints} language={language} labels={text} />
+                  <PlayerPanel points={statPoints} progress={progress} language={language} labels={text} />
                   <BackButton label={text.back} onClick={() => setShowPlayerScreen(false)} />
+                </>
+              )}
+
+              {showQuestScreen && (
+                <>
+                  <QuestPanel progress={progress} language={language} labels={text} />
+                  <BackButton label={text.back} onClick={() => setShowQuestScreen(false)} />
                 </>
               )}
 

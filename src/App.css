@@ -834,6 +834,30 @@
   outline-offset: -2px;
 }
 
+/* Something waits in the Quest Log: its cell breathes with warm light until it is opened. The light is laid
+   over the stone so that the thing in the cell keeps its shape, and glows round the opening too. */
+.home-tab--news::after {
+  position: absolute;
+  inset: 17.5% 14% 23.5%;
+  border-radius: 4px;
+  background: radial-gradient(ellipse at 50% 58%, rgba(255, 200, 90, 0.95), rgba(240, 145, 35, 0.6) 55%, rgba(210, 110, 20, 0.2));
+  box-shadow: 0 0 9px 2px rgba(255, 176, 60, 0.6);
+  content: '';
+  mix-blend-mode: overlay;
+  pointer-events: none;
+  animation: tab-news 2400ms ease-in-out infinite alternate;
+}
+
+@keyframes tab-news {
+  from {
+    opacity: 0.1;
+  }
+
+  to {
+    opacity: 0.85;
+  }
+}
+
 /* On the plate at the foot of the cell. */
 .home-tab__name {
   position: absolute;
@@ -1513,7 +1537,167 @@
   }
 }
 
+/* The level with the experience towards the next one, and the gold: a strip of the same parchment as the cards. */
+.player-progress {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 1.5px solid #c99b52;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #fff6e0, #ecd6ab);
+  box-shadow:
+    inset 0 0 0 2px #fff6e0,
+    inset 0 0 0 3px rgba(168, 125, 69, 0.45),
+    0 4px 10px rgba(24, 12, 30, 0.45);
+  color: #3e2a20;
+}
+
+.player-progress p {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.player-progress__level span:lang(en) {
+  font-family: 'Chomsky', Georgia, serif;
+  font-size: 19px;
+}
+
+.player-progress__level span:lang(uk) {
+  font-family: 'Ruslan Display', Georgia, serif;
+  font-size: 14px;
+}
+
+.player-progress strong {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.player-progress__xp {
+  position: relative;
+  display: grid;
+  height: 18px;
+  overflow: hidden;
+  border: 1px solid #a87d45;
+  border-radius: 9px;
+  place-items: center;
+  background: #d9bf8c;
+  box-shadow: inset 0 1px 3px rgba(62, 42, 32, 0.45);
+}
+
+.player-progress__bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(180deg, #e9b950, #b07a1e);
+  transition: width 600ms ease-out;
+}
+
+.player-progress__xp-text {
+  position: relative;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.coin {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+/* The Quest Log: what waits for the player and what it pays. */
+.quest-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quest-card {
+  position: relative;
+  padding: 10px 14px 9px;
+  border: 1.5px solid #c99b52;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #fff6e0, #ecd6ab);
+  box-shadow:
+    inset 0 0 0 2px #fff6e0,
+    inset 0 0 0 3px #a33a2c,
+    0 0 10px 1px rgba(255, 190, 96, 0.55);
+  color: #3e2a20;
+}
+
+.quest-card--done {
+  box-shadow:
+    inset 0 0 0 2px #fff6e0,
+    inset 0 0 0 3px rgba(168, 125, 69, 0.45),
+    0 4px 10px rgba(24, 12, 30, 0.45);
+}
+
+.quest-card__name {
+  margin: 0;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.quest-card__name:lang(en) {
+  font-family: 'Chomsky', Georgia, serif;
+  font-size: 24px;
+}
+
+.quest-card__name:lang(uk) {
+  font-family: 'Ruslan Display', Georgia, serif;
+  font-size: 19px;
+}
+
+.quest-card__text {
+  margin: 4px 0 6px;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.quest-card__reward {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 700;
+}
+
+.quest-card__gold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.quest-card__gold .coin {
+  width: 19px;
+  height: 19px;
+}
+
+/* A done quest is sealed in red, like a letter. */
+.quest-card__seal {
+  margin-left: auto;
+  padding: 3px 9px;
+  border: 1px solid #ffe2a0;
+  border-radius: 10px;
+  background: #a33a2c;
+  color: #fff6e0;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
 .stat-cards {
+  margin: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px 8px;
@@ -2798,6 +2982,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Still, the cell of the Quest Log keeps its light while something waits there. */
+  .home-tab--news::after {
+    opacity: 0.75;
+  }
+
   .loading-sky__crest::before,
   .brand,
   .couple-art,
@@ -2810,6 +2999,7 @@
   .stats-panel,
   .stat-card__added,
   .stats-summary__free .is-glowing,
+  .home-tab--news::after,
   .auth-card--body,
   .body-panel,
   .body-panel__name,

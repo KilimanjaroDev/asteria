@@ -1,25 +1,31 @@
+import { PlayerProgress } from './PlayerProgress'
+import type { Progress } from './progress'
 import { StatEmblem } from './StatEmblem'
 import { STATS, STAT_START, type StatId, type StatPoints } from './stats'
 
 type PlayerPanelProps = {
   points: StatPoints
+  progress: Progress
   language: string
-  labels: Record<StatId, string>
+  labels: Record<StatId | 'level' | 'experience' | 'gold', string>
 }
 
-/** The attributes of the player, only to look at: they are handed out before the journey. */
-export function PlayerPanel({ points, language, labels }: PlayerPanelProps) {
+/** The level, gold and attributes of the player, only to look at: the attributes are handed out before the journey. */
+export function PlayerPanel({ points, progress, language, labels }: PlayerPanelProps) {
   return (
-    <dl className="stats-panel stat-cards">
-      {STATS.map((stat) => (
-        <div key={stat} className={`stat-card stat-card--shown stat-card--${stat}`}>
-          <dt className="stat-card__name" lang={language}>{labels[stat]}</dt>
-          <dd className="stat-card__score">
-            <StatEmblem stat={stat} />
-            <span className="stat-card__value">{STAT_START + points[stat]}</span>
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div className="stats-panel">
+      <PlayerProgress progress={progress} language={language} labels={labels} />
+      <dl className="stat-cards">
+        {STATS.map((stat) => (
+          <div key={stat} className={`stat-card stat-card--shown stat-card--${stat}`}>
+            <dt className="stat-card__name" lang={language}>{labels[stat]}</dt>
+            <dd className="stat-card__score">
+              <StatEmblem stat={stat} />
+              <span className="stat-card__value">{STAT_START + points[stat]}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   )
 }
