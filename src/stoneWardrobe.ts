@@ -6,8 +6,7 @@ import maleTrousers from '../img/clothes/male-trousers.webp'
 import { ARCH_BRIGHTNESS } from './eveningScene'
 import { createIvy } from './ivy'
 import { CELLS_PAINT } from './stoneCells'
-import { createMosaicGlass } from './mosaicGlass'
-import { createNicheSky } from './nicheSky'
+import { createMosaicGlass, SEEN_CELLS } from './mosaicGlass'
 import { createStainedGlass } from './stainedGlass'
 import { GARMENT_IDS, type GarmentId } from './clothes'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -202,9 +201,11 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
     if (stones) views[view].add(stones)
     scene.add(views[view])
   }
-  // The furniture has no back: behind the shelves of the first window is stained glass, behind the second the night.
-  const mosaic = await createMosaicGlass(THREE, views.wardrobe, GARMENT_IDS.map((id) => NICHES[id]))
-  const sky = createNicheSky(THREE, views.storage)
+  // The furniture has no back: behind the shelves of both windows is stained glass.
+  const [mosaic, storageMosaic] = await Promise.all([
+    createMosaicGlass(THREE, views.wardrobe, 'wardrobe', GARMENT_IDS.map((id) => NICHES[id])),
+    createMosaicGlass(THREE, views.storage, 'storage', SEEN_CELLS),
+  ])
   const glass = createStainedGlass(THREE)
   glass.add(views.wardrobe, 'arrowLeft', 'ruby', WINDOWS.left, { isButton: true })
   glass.add(views.wardrobe, 'trefoil', 'emerald', WINDOWS.middle)
@@ -213,7 +214,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
   const flareToWardrobe = glass.add(views.storage, 'arrowLeft', 'ruby', ARCH_WINDOWS.left, { isButton: true, scale: 1.18 })
   glass.add(views.storage, 'rose', 'emerald', ARCH_WINDOWS.rose)
   glass.add(views.storage, 'largeTrefoil', 'sapphire', ARCH_WINDOWS.right)
-  disposables.push(...ivies, mosaic, sky, glass)
+  disposables.push(...ivies, mosaic, storageMosaic, glass)
 
   // The light of the cells (see stoneCells.ts), so that the stone is the same.
   const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.6)
@@ -308,11 +309,17 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
   const refreshShadows = () => {
     staleShadows.add('wardrobe').add('storage')
   }
+  type Lit = ThreeModule.Mesh<ThreeModule.PlaneGeometry, ThreeModule.ShaderMaterial>
   type Hung = {
     garment: ThreeModule.Mesh<ThreeModule.PlaneGeometry, ThreeModule.MeshBasicMaterial>
     stored: ThreeModule.Mesh
-    light: ThreeModule.Mesh<ThreeModule.PlaneGeometry, ThreeModule.ShaderMaterial>
-    shadow: ThreeModule.Mesh<ThreeModule.PlaneGeometry, ThreeModule.ShaderMaterial>
+    light: Lit
+    shadow: Lit
+    /** The same sun and shadow in the cell of the second window. */
+    storedLight: Lit
+    storedShadow: Lit
+    /** The cell it lies in while it is not worn. */
+    cell?: number
     ratio: number
     /** Undefined until it is first known. */
     isOn?: boolean
@@ -333,6 +340,24 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       part.visible = lit > 0
       part.material.uniforms.level.value = shown
     }
+    shineInCells()
+  }
+
+  /**
+   * The sun behind the cells of the second window: it shines behind what lies there, and comes up slowly when a
+   * garment is taken off; what is put on is gone from its cell at once, and so is its light.
+   */
+  function shineInCells() {
+    const levels = SEEN_CELLS.map(() => 0)
+    for (const thing of hung.values()) {
+      const level = thing.isOn === false && thing.cell !== undefined ? 1 - THREE.MathUtils.smoothstep(thing.lit, 0, 1) : 0
+      if (thing.cell !== undefined) levels[thing.cell] = Math.max(levels[thing.cell], level)
+      for (const part of [thing.storedLight, thing.storedShadow]) {
+        part.visible = level > 0
+        part.material.uniforms.level.value = level
+      }
+    }
+    levels.forEach((level, cell) => storageMosaic.shine(cell, level))
   }
 
   let isDisposed = false
@@ -340,11 +365,19 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
   const pictureShape = new THREE.PlaneGeometry(1, 1)
   disposables.push(pictureShape)
 
-  /** Fits a picture into a niche or a cell, whole and in its own proportions. */
-  function fitInto(thing: ThreeModule.Mesh, ratio: number, { x, y, width, height }: Box, fill: number) {
+  /** Fits a picture into a niche or a cell, whole and in its own proportions, with the sun and the shadow behind it. */
+  function fitInto(thing: ThreeModule.Mesh, ratio: number, box: Box, fill: number, glow: Lit, shadow: Lit) {
+    const { x, y, width, height } = box
     const tall = Math.min(width / ratio, height) * fill
     thing.scale.set(tall * ratio, tall, 1)
     thing.position.set(x, y, PICTURE_DEPTH)
+    glow.material.uniforms.opening.value.set(width, height)
+    glow.position.set(x, y, LIGHT_DEPTH)
+    glow.scale.set(width + 2 * LIGHT_SPILL, height + 2 * LIGHT_SPILL, 1)
+    shadow.scale.set(width + 2 * SHADOW_SPARE, height + 2 * SHADOW_SPARE, 1)
+    shadow.position.set(x, y, SHADOW_DEPTH)
+    shadow.material.uniforms.room.value.set(shadow.scale.x / thing.scale.x, shadow.scale.y / thing.scale.y)
+    shadow.material.uniforms.fall.value.set(-SHADOW_ASIDE / thing.scale.x, SHADOW_DOWN / thing.scale.y)
   }
 
   function drawView(renderer: ThreeModule.WebGLRenderer, view: View, x: number, y: number, width: number, height: number) {
@@ -399,7 +432,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       // With reduced motion the wardrobe is there at once, after endless seconds, and leaves and light stand still.
       if (sunk === 1 || !Number.isFinite(deltaSeconds)) return
       for (const ivy of ivies) ivy.update(deltaSeconds)
-      sky.update(deltaSeconds)
+      storageMosaic.update(deltaSeconds)
       mosaic.update(deltaSeconds)
       glass.update(deltaSeconds)
       flicker.value += deltaSeconds
@@ -435,38 +468,40 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       garment.castShadow = true
       stored.castShadow = true
       const ratio = map.image.width / map.image.height
-      const niche = NICHES[id]
-      const glow = new THREE.Mesh(
-        pictureShape,
-        new THREE.ShaderMaterial({
-          uniforms: { opening: { value: new THREE.Vector2(niche.width, niche.height) }, level: { value: 0 }, time: flicker },
-          vertexShader: FLAT_VERTEX,
-          fragmentShader: LIGHT_FRAGMENT,
-          transparent: true,
-          depthWrite: false,
-          blending: THREE.CustomBlending,
-          blendSrc: THREE.DstColorFactor,
-          blendDst: THREE.SrcColorFactor,
-        }),
-      )
-      glow.position.set(niche.x, niche.y, LIGHT_DEPTH)
-      glow.scale.set(niche.width + 2 * LIGHT_SPILL, niche.height + 2 * LIGHT_SPILL, 1)
-      // The light falls on the stone alone: the glass, drawn after it, has a sun of its own (mosaicGlass.ts).
-      glow.renderOrder = -3.5
-      const shadow = new THREE.Mesh(
-        pictureShape,
-        new THREE.ShaderMaterial({ uniforms: { map: { value: map }, level: { value: 0 }, room: { value: new THREE.Vector2() }, fall: { value: new THREE.Vector2() } }, vertexShader: FLAT_VERTEX, fragmentShader: SHADOW_FRAGMENT, transparent: true, depthWrite: false }),
-      )
-      shadow.renderOrder = -1
-      disposables.push(map, material, stored.material, glow.material, shadow.material)
-      fitInto(garment, ratio, niche, NICHE_FILL)
-      shadow.scale.set(niche.width + 2 * SHADOW_SPARE, niche.height + 2 * SHADOW_SPARE, 1)
-      shadow.position.set(niche.x, niche.y, SHADOW_DEPTH)
-      shadow.material.uniforms.room.value.set(shadow.scale.x / garment.scale.x, shadow.scale.y / garment.scale.y)
-      shadow.material.uniforms.fall.value.set(-SHADOW_ASIDE / garment.scale.x, SHADOW_DOWN / garment.scale.y)
+      /** The sun that falls through the glass on the stone of a niche or a cell, and the shadow of the garment on that glass. */
+      const sunAndShadow = (): [Lit, Lit] => {
+        const glow = new THREE.Mesh(
+          pictureShape,
+          new THREE.ShaderMaterial({
+            uniforms: { opening: { value: new THREE.Vector2() }, level: { value: 0 }, time: flicker },
+            vertexShader: FLAT_VERTEX,
+            fragmentShader: LIGHT_FRAGMENT,
+            transparent: true,
+            depthWrite: false,
+            blending: THREE.CustomBlending,
+            blendSrc: THREE.DstColorFactor,
+            blendDst: THREE.SrcColorFactor,
+          }),
+        )
+        // The light falls on the stone alone: the glass, drawn after it, has a sun of its own (mosaicGlass.ts).
+        glow.renderOrder = -3.5
+        const shadow = new THREE.Mesh(
+          pictureShape,
+          new THREE.ShaderMaterial({ uniforms: { map: { value: map }, level: { value: 0 }, room: { value: new THREE.Vector2() }, fall: { value: new THREE.Vector2() } }, vertexShader: FLAT_VERTEX, fragmentShader: SHADOW_FRAGMENT, transparent: true, depthWrite: false }),
+        )
+        shadow.renderOrder = -1
+        glow.visible = false
+        shadow.visible = false
+        disposables.push(glow.material, shadow.material)
+        return [glow, shadow]
+      }
+      const [glow, shadow] = sunAndShadow()
+      const [storedLight, storedShadow] = sunAndShadow()
+      disposables.push(map, material, stored.material)
+      fitInto(garment, ratio, NICHES[id], NICHE_FILL, glow, shadow)
       views.wardrobe.add(glow, shadow, garment)
-      views.storage.add(stored)
-      const thing: Hung = { garment, stored, light: glow, shadow, ratio, lit: 0 }
+      views.storage.add(storedLight, storedShadow, stored)
+      const thing: Hung = { garment, stored, light: glow, shadow, storedLight, storedShadow, ratio, lit: 0 }
       hung.set(id, thing)
       refreshShadows()
     },
@@ -480,10 +515,14 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
         thing.stored.visible = !isOn
       }
       // What is not worn fills the cells from the first one on; the page lists it the same way.
+      for (const thing of hung.values()) thing.cell = undefined
       GARMENT_IDS.filter((id) => hung.has(id) && !worn.includes(id)).forEach((id, index) => {
         const thing = hung.get(id)
-        if (thing) fitInto(thing.stored, thing.ratio, cellBox(index), CELL_FILL)
+        if (!thing) return
+        thing.cell = index
+        fitInto(thing.stored, thing.ratio, cellBox(index), CELL_FILL, thing.storedLight, thing.storedShadow)
       })
+      shineInCells()
       refreshShadows()
     },
     placeAt(place, width, height) {
