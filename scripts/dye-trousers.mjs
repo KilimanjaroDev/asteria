@@ -1,6 +1,7 @@
 // Makes the trousers of the man and the woman of dark sackcloth: weaves the cloth picture of both models
 // (public/models/clothes/*-trousers.glb, the image "trousers_weave") and dyes the drawings of the Inventory
 // (img/clothes/*-trousers.webp) from the user's drawings img/1_pants.png and img/2_pants.png. The shape stays as it is.
+// The woman's drawing is already of sackcloth, so it is only cut out by its outline, never dyed.
 // Run `npm run trousers` after a new export of the trousers, which brings the old cloth back.
 import fs from 'node:fs'
 import sharp from 'sharp'
@@ -182,7 +183,30 @@ async function dyeDrawing(from, to) {
   await sharp(out, { raw: { width: colours.info.width, height: colours.info.height, channels: 4 } }).webp({ quality: 90, exact: true }).toFile(to)
 }
 
+// Cuts a drawing that already has its colours by its outline (the faint haze round it is dropped) to 512 pixels.
+async function cutDrawing(from, to) {
+  const { data, info } = await sharp(from).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const box = [info.width, info.height, -1, -1]
+  for (let y = 0; y < info.height; y += 1) {
+    for (let x = 0; x < info.width; x += 1) {
+      const i = (y * info.width + x) * 4 + 3
+      if (data[i] < 8) {
+        data[i] = 0
+        continue
+      }
+      box[0] = Math.min(box[0], x)
+      box[1] = Math.min(box[1], y)
+      box[2] = Math.max(box[2], x)
+      box[3] = Math.max(box[3], y)
+    }
+  }
+  const left = Math.max(box[0] - 4, 0)
+  const top = Math.max(box[1] - 4, 0)
+  const cut = { left, top, width: Math.min(box[2] + 5, info.width) - left, height: Math.min(box[3] + 5, info.height) - top }
+  await sharp(data, { raw: info }).extract(cut).resize({ width: 512, height: 512, fit: 'inside' }).webp({ quality: 90, alphaQuality: 100 }).toFile(to)
+}
+
 const cloth = await weave()
 for (const who of ['male', 'female']) replaceImage(`public/models/clothes/${who}-trousers.glb`, 'trousers_weave', cloth)
 await dyeDrawing('img/1_pants.png', 'img/clothes/male-trousers.webp')
-await dyeDrawing('img/2_pants.png', 'img/clothes/female-trousers.webp')
+await cutDrawing('img/2_pants.png', 'img/clothes/female-trousers.webp')
