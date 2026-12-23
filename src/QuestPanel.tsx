@@ -1,31 +1,37 @@
 import { useState } from 'react'
+import { BackButton } from './BackButton'
 import { pulse } from './cardPulse'
-import { Coin, PlayerProgress } from './PlayerProgress'
-import { QUESTS, type Progress, type QuestId, type QuestKind } from './progress'
+import { PlayerProgress } from './PlayerProgress'
+import { QUESTS, isFinished, type Progress, type QuestDraft, type QuestId, type QuestKind } from './progress'
+import { QuestCard } from './QuestCard'
+import { WIZARD_STEPS, questNotes, type WizardStep } from './questSteps'
+import { QuestWizard, type WizardLabels } from './QuestWizard'
 
-type Labels = Record<
-  | 'level'
-  | 'experience'
-  | 'gold'
-  | 'questDone'
-  | 'reward'
-  | 'questsActive'
-  | 'questsFinished'
-  | 'questsMain'
-  | 'questsSide'
-  | 'questsKinds'
-  | 'questsShown'
-  | 'noMainQuests'
-  | 'noSideQuests'
-  | 'noFinishedQuests',
-  string
-> &
+type Labels = WizardLabels &
+  Record<
+    | 'level'
+    | 'experience'
+    | 'back'
+    | 'questsActive'
+    | 'questsFinished'
+    | 'questsKinds'
+    | 'questsShown'
+    | 'noMainQuests'
+    | 'noSideQuests'
+    | 'noFinishedQuests'
+    | 'markDone',
+    string
+  > &
   Record<`${QuestId}Quest` | `${QuestId}QuestText`, string>
 
 type QuestPanelProps = {
   progress: Progress
   language: string
   labels: Labels
+  onCreate: (draft: QuestDraft) => void
+  /** The player marks one more step of their quest as done, on their word. */
+  onStep: (id: string) => void
+  onClose: () => void
 }
 
 type Shelf = 'active' | 'finished'
@@ -66,71 +72,126 @@ function QuestTabs<Id extends string>({ name, label, tabs, value, language, onSe
 
 /**
  * The Quest Log: what waits for the player and what it pays. Active quests, main or side, and the finished ones
- * are on tabs of their own. A quest is done by doing it, not here.
+ * are on tabs of their own; under the active ones a new quest is made. The quests of the game are done by doing
+ * them, those of the player on their word.
  */
-export function QuestPanel({ progress, language, labels }: QuestPanelProps) {
-  const [shelf, setShelf] = useState<Shelf>('active')
+export function QuestPanel({ progress, language, labels, onCreate, onStep, onClose }: QuestPanelProps) {
   const isDone = (id: QuestId) => progress.done.includes(id)
-  const activeOf = (of: QuestKind) => QUESTS.filter((quest) => !isDone(quest.id) && (quest.kind as QuestKind) === of)
-  // Main quests come first, unless there is none and a side quest waits.
-  const [kind, setKind] = useState<QuestKind>(() => (activeOf('main').length || !activeOf('side').length ? 'main' : 'side'))
+  const gameQuests = (of: QuestKind, finished: boolean) =>
+    QUESTS.filter((quest) => isDone(quest.id) === finished && (finished || (quest.kind as QuestKind) === of))
+  const playerQuests = (of: QuestKind, finished: boolean) =>
+    progress.quests.filter((quest) => isFinished(quest) === finished && (finished || quest.kind === of))
+  const waiting = (of: QuestKind) => gameQuests(of, false).length + playerQuests(of, false).length
 
-  const shown =
-    shelf === 'finished'
-      ? QUESTS.filter((quest) => isDone(quest.id))
-      : activeOf(kind)
-  const empty = shelf === 'finished' ? labels.noFinishedQuests : kind === 'main' ? labels.noMainQuests : labels.noSideQuests
+  const [shelf, setShelf] = useState<Shelf>('active')
+  // Main quests come first, unless there is none and a side quest waits.
+  const [kind, setKind] = useState<QuestKind>(() => (waiting('main') || !waiting('side') ? 'main' : 'side'))
+  /** The question of the new quest on the screen; null while the list is shown. */
+  const [wizardStep, setWizardStep] = useState<WizardStep | null>(null)
+
+  const finished = shelf === 'finished'
+  const shownGame = gameQuests(kind, finished)
+  const shownPlayer = playerQuests(kind, finished)
+  const empty = finished ? labels.noFinishedQuests : kind === 'main' ? labels.noMainQuests : labels.noSideQuests
+
+  function goBack() {
+    if (wizardStep === null) return onClose()
+    const index = WIZARD_STEPS.indexOf(wizardStep)
+    setWizardStep(index ? WIZARD_STEPS[index - 1] : null)
+  }
+
+  function create(draft: QuestDraft) {
+    onCreate(draft)
+    setWizardStep(null)
+    setShelf('active')
+    setKind(draft.kind)
+  }
 
   return (
-    <div className="stats-panel quest-panel">
-      <PlayerProgress progress={progress} language={language} labels={labels} />
-      <QuestTabs
-        name="quest-shelf"
-        label={labels.questsShown}
-        tabs={[
-          { id: 'active', label: labels.questsActive, modifier: 'active' },
-          { id: 'finished', label: labels.questsFinished, modifier: 'finished' },
-        ]}
-        value={shelf}
-        language={language}
-        onSelect={setShelf}
-      />
-      {shelf === 'active' && (
-        <QuestTabs
-          name="quest-kind"
-          label={labels.questsKinds}
-          tabs={[
-            { id: 'main', label: labels.questsMain, modifier: 'main' },
-            { id: 'side', label: labels.questsSide, modifier: 'side' },
-          ]}
-          value={kind}
-          language={language}
-          onSelect={setKind}
-        />
-      )}
-      {shown.length ? (
-        <ul className="quest-list">
-          {shown.map((quest) => {
-            const done = isDone(quest.id)
-            return (
-              <li key={quest.id} className={`quest-card${done ? ' quest-card--done' : ''}`}>
-                <h3 className="quest-card__name" lang={language}>{labels[`${quest.id}Quest`]}</h3>
-                <p className="quest-card__text">{labels[`${quest.id}QuestText`]}</p>
-                <p className="quest-card__reward">
-                  <span className="visually-hidden">{labels.reward}: </span>
-                  <span className="quest-card__gold" aria-label={`+${quest.reward.gold} ${labels.gold}`}>
-                    <Coin /> <span aria-hidden="true">+{quest.reward.gold}</span>
-                  </span>
-                  <span className="quest-card__xp">+{quest.reward.xp} XP</span>
-                  {done && <span className="quest-card__seal">{labels.questDone}</span>}
-                </p>
-              </li>
-            )
-          })}
-        </ul>
-      ) : (
-        <p className="quest-empty">{empty}</p>
-      )}
-    </div>
+    <>
+      <div className="stats-panel quest-panel">
+        <PlayerProgress progress={progress} language={language} labels={labels} />
+        {wizardStep ? (
+          <QuestWizard kind={kind} step={wizardStep} onStep={setWizardStep} language={language} labels={labels} onCreate={create} />
+        ) : (
+          <>
+            <QuestTabs
+              name="quest-shelf"
+              label={labels.questsShown}
+              tabs={[
+                { id: 'active', label: labels.questsActive, modifier: 'active' },
+                { id: 'finished', label: labels.questsFinished, modifier: 'finished' },
+              ]}
+              value={shelf}
+              language={language}
+              onSelect={setShelf}
+            />
+            {!finished && (
+              <QuestTabs
+                name="quest-kind"
+                label={labels.questsKinds}
+                tabs={[
+                  { id: 'main', label: labels.questsMain, modifier: 'main' },
+                  { id: 'side', label: labels.questsSide, modifier: 'side' },
+                ]}
+                value={kind}
+                language={language}
+                onSelect={setKind}
+              />
+            )}
+            {shownGame.length + shownPlayer.length ? (
+              <ul className="quest-list">
+                {shownGame.map((quest) => (
+                  <QuestCard
+                    key={quest.id}
+                    name={labels[`${quest.id}Quest`]}
+                    text={labels[`${quest.id}QuestText`]}
+                    language={language}
+                    reward={quest.reward}
+                    labels={labels}
+                    done={finished}
+                  />
+                ))}
+                {shownPlayer.map((quest) => (
+                  <QuestCard
+                    key={quest.id}
+                    name={quest.name}
+                    text={quest.text}
+                    language={language}
+                    reward={quest.reward}
+                    notes={questNotes(quest, labels, quest.frequency ? quest.stepsDone : undefined)}
+                    labels={labels}
+                    done={finished}
+                  >
+                    {!finished && (
+                      <button
+                        type="button"
+                        className="quest-card__mark"
+                        onClick={(event) => {
+                          pulse(event.currentTarget)
+                          onStep(quest.id)
+                        }}
+                      >
+                        {labels.markDone}
+                      </button>
+                    )}
+                  </QuestCard>
+                ))}
+              </ul>
+            ) : (
+              <p className="quest-empty">{empty}</p>
+            )}
+            {!finished && (
+              <button type="button" className="enter-button character-continue quest-new" onClick={() => setWizardStep(WIZARD_STEPS[0])}>
+                <span className="button-flourish" aria-hidden="true">✦</span>
+                <span>{labels.newQuest}</span>
+                <span className="button-flourish" aria-hidden="true">✦</span>
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      <BackButton label={labels.back} onClick={goBack} />
+    </>
   )
 }

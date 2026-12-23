@@ -21,7 +21,7 @@ import { MagicChoices } from './MagicChoices'
 import { HAIR_STYLE_IDS, hairUrl, type HairStyleId } from './hairStyles'
 import { HERITAGES, HERITAGE_IDS, randomFace, type FaceSliderValues, type HeritageId } from './faceShape'
 import { PlayerPanel } from './PlayerPanel'
-import { START_PROGRESS, XP_PER_LEVEL, completeQuests, levelOf, xpInLevel } from './progress'
+import { START_PROGRESS, XP_PER_LEVEL, addQuest, completeQuests, completeStep, levelOf, xpInLevel } from './progress'
 import { QuestPanel } from './QuestPanel'
 import { Coin } from './PlayerProgress'
 import { ResetButton } from './ResetButton'
@@ -233,6 +233,33 @@ const translations = {
     noMainQuests: 'No main quests yet.',
     noSideQuests: 'No side quests now.',
     noFinishedQuests: 'Nothing is finished yet.',
+    markDone: 'Done',
+    newQuest: 'New Quest',
+    wizardKindQuestion: 'What kind of quest is it?',
+    mainQuestHint: 'Your great goal.',
+    sideQuestHint: 'A smaller deed or a habit.',
+    wizardNameQuestion: 'What is your quest?',
+    questName: 'Name',
+    questNamePlaceholder: 'Talk to my father',
+    questText: 'Description',
+    questTextPlaceholder: 'What exactly is to be done (if you like)',
+    wizardRepeatQuestion: 'How many times is it done?',
+    once: 'Once',
+    repeated: 'Several times',
+    howOften: 'How often',
+    daily: 'Every day',
+    fewWeekly: 'A few times a week',
+    weekly: 'Every week',
+    monthly: 'Every month',
+    stepsTotal: 'How many times in all',
+    fewerSteps: 'Fewer',
+    moreSteps: 'More',
+    wizardStatsQuestion: 'What does it train?',
+    wizardStatsHint: 'Choose one or two attributes.',
+    wizardSummary: 'Your quest',
+    statsRaised: 'Trains',
+    wizardNext: 'Next',
+    createQuest: 'Create',
     dressQuest: 'Get Dressed',
     dressQuestText: 'Put on the shirt and the trousers in the Inventory.',
     selfGrowthPath: 'Seeker',
@@ -442,6 +469,33 @@ const translations = {
     noMainQuests: 'Головних квестів ще немає.',
     noSideQuests: 'Другорядних квестів зараз немає.',
     noFinishedQuests: 'Готових квестів ще немає.',
+    markDone: 'Виконано',
+    newQuest: 'Новий квест',
+    wizardKindQuestion: 'Який це квест?',
+    mainQuestHint: 'Твоя велика ціль.',
+    sideQuestHint: 'Менша справа чи звичка.',
+    wizardNameQuestion: 'Що це за квест?',
+    questName: 'Назва',
+    questNamePlaceholder: 'Поговорити з батьком',
+    questText: 'Опис',
+    questTextPlaceholder: 'Що саме треба зробити (за бажанням)',
+    wizardRepeatQuestion: 'Скільки разів його робити?',
+    once: 'Один раз',
+    repeated: 'Кілька разів',
+    howOften: 'Як часто',
+    daily: 'Щодня',
+    fewWeekly: 'Кілька разів на тиждень',
+    weekly: 'Щотижня',
+    monthly: 'Щомісяця',
+    stepsTotal: 'Скільки разів загалом',
+    fewerSteps: 'Менше',
+    moreSteps: 'Більше',
+    wizardStatsQuestion: 'Що він прокачує?',
+    wizardStatsHint: 'Вибери одну чи дві характеристики.',
+    wizardSummary: 'Твій квест',
+    statsRaised: 'Прокачує',
+    wizardNext: 'Далі',
+    createQuest: 'Створити',
     dressQuest: 'Одягтися',
     dressQuestText: 'Вдягни сорочку й штани в Інвентарі.',
     selfGrowthPath: 'Шукача',
@@ -1024,10 +1078,17 @@ function App() {
               )}
 
               {showQuestScreen && (
-                <>
-                  <QuestPanel progress={progress} language={language} labels={text} />
-                  <BackButton label={text.back} onClick={() => setShowQuestScreen(false)} />
-                </>
+                <QuestPanel
+                  progress={progress}
+                  language={language}
+                  labels={text}
+                  onCreate={(draft) => setProgress((now) => addQuest(now, draft))}
+                  onStep={(id) => {
+                    void pickSound.play()
+                    setProgress((now) => completeStep(now, id))
+                  }}
+                  onClose={() => setShowQuestScreen(false)}
+                />
               )}
 
               {!showHomeScreen && (
