@@ -38,14 +38,13 @@ type QuestTabsProps<Id extends string> = {
   tabs: readonly Tab<Id>[]
   value: Id
   language: string
-  small?: boolean
   onSelect: (id: Id) => void
 }
 
 /** A row of magic buttons that picks which quests are shown. */
-function QuestTabs<Id extends string>({ name, label, tabs, value, language, small, onSelect }: QuestTabsProps<Id>) {
+function QuestTabs<Id extends string>({ name, label, tabs, value, language, onSelect }: QuestTabsProps<Id>) {
   return (
-    <div className={`magic-cards quest-tabs${small ? ' quest-tabs--small' : ''}`} role="radiogroup" aria-label={label}>
+    <div className="magic-cards quest-tabs" role="radiogroup" aria-label={label}>
       {tabs.map((tab) => (
         <label key={tab.id} className={`stat-card magic-card quest-tab quest-tab--${tab.modifier}`}>
           <input
@@ -106,7 +105,6 @@ export function QuestPanel({ progress, language, labels }: QuestPanelProps) {
           ]}
           value={kind}
           language={language}
-          small
           onSelect={setKind}
         />
       )}
