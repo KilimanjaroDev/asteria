@@ -1702,6 +1702,49 @@
   margin: max(12px, env(safe-area-inset-top)) 0 0;
 }
 
+/* Active or finished quests, and under Active the main or side ones: magic buttons with a colour each. */
+.quest-tabs {
+  gap: 8px;
+}
+
+.quest-tab.magic-card {
+  min-height: 46px;
+}
+
+.quest-tabs--small {
+  /* Hangs under the row above, a step in: a part of Active. */
+  margin: -2px 14px 2px;
+}
+
+.quest-tabs--small .quest-tab.magic-card {
+  min-height: 34px;
+  padding: 3px 6px;
+}
+
+.quest-tabs--small .magic-card__name:lang(en) {
+  font-size: min(19px, 12cqw);
+}
+
+.quest-tabs--small .magic-card__name:lang(uk) {
+  font-size: min(12.5px, 8cqw);
+}
+
+.quest-tab--active { --path-color: #a33a2c; }
+.quest-tab--finished { --path-color: #4f7a35; }
+.quest-tab--main { --path-color: #a06a14; }
+.quest-tab--side { --path-color: #3a5c9e; }
+
+.quest-empty {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: rgba(24, 12, 30, 0.45);
+  color: #f0e2c1;
+  font-size: 14px;
+  font-style: italic;
+  text-align: center;
+}
+
 .quest-list {
   display: grid;
   gap: 8px;

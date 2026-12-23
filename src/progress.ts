@@ -28,11 +28,16 @@ type QuestState = {
 export const QUESTS = [
   {
     id: 'dress',
+    /** A first lesson of the game, so a side quest. */
+    kind: 'side',
     reward: { gold: 20, xp: 20 },
     /** Every garment of the player is on. */
     isMet: ({ worn, garments }: QuestState) => garments.every((garment) => worn.includes(garment)),
   },
 ] as const
+
+/** Main quests are the player's own great goals; side quests are everything else. */
+export type QuestKind = 'main' | 'side'
 
 export type QuestId = (typeof QUESTS)[number]['id']
 
