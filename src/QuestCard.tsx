@@ -3,7 +3,8 @@ import { Coin } from './PlayerProgress'
 
 type QuestCardProps = {
   name: string
-  text?: string
+  /** What the quest is, one paragraph to a line. */
+  text?: string | readonly string[]
   language: string
   reward: { xp: number; gold: number }
   /** How often and how far, or which attributes it trains: short lines under the text. */
@@ -19,7 +20,9 @@ export function QuestCard({ name, text, language, reward, notes, labels, done, c
   return (
     <li className={`quest-card${done ? ' quest-card--done' : ''}`}>
       <h3 className="quest-card__name" lang={language}>{name}</h3>
-      {text && <p className="quest-card__text">{text}</p>}
+      {[text ?? []].flat().map((line) => (
+        <p key={line} className="quest-card__text">{line}</p>
+      ))}
       {notes?.map((note) => (
         <p key={note} className="quest-card__note">{note}</p>
       ))}

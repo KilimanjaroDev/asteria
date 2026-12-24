@@ -121,6 +121,8 @@ export type QuestDraft = {
   name: string
   /** The first step towards the goal, if the player has named one. */
   firstStep: string
+  /** The steps to be done again and again on the way, in the player's words, if they have named them. */
+  regularSteps: string
   /** Null: done once. */
   frequency: Frequency | null
   steps: number
@@ -222,6 +224,7 @@ export function addQuest(progress: Progress, draft: QuestDraft): Progress {
     ...draft,
     name: draft.name.trim(),
     firstStep: draft.firstStep.trim(),
+    regularSteps: draft.regularSteps.trim(),
     steps,
     stats: draft.stats.filter((stat) => !LOCKED_QUEST_STATS.includes(stat)).slice(0, MAX_QUEST_STATS),
     schedule: draft.frequency ? draft.schedule : null,

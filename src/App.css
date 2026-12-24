@@ -2006,6 +2006,7 @@
 
 .quest-created__name {
   overflow: hidden;
+  line-height: 1.35;
   font-size: 14px;
   font-style: italic;
   text-overflow: ellipsis;
