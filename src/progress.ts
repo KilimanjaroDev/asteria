@@ -119,7 +119,8 @@ export type QuestDraft = {
   kind: QuestKind
   area: QuestArea
   name: string
-  text: string
+  /** The first step towards the goal, if the player has named one. */
+  firstStep: string
   /** Null: done once. */
   frequency: Frequency | null
   steps: number
@@ -220,7 +221,7 @@ export function addQuest(progress: Progress, draft: QuestDraft): Progress {
   const quest: PlayerQuest = {
     ...draft,
     name: draft.name.trim(),
-    text: draft.text.trim(),
+    firstStep: draft.firstStep.trim(),
     steps,
     stats: draft.stats.filter((stat) => !LOCKED_QUEST_STATS.includes(stat)).slice(0, MAX_QUEST_STATS),
     schedule: draft.frequency ? draft.schedule : null,

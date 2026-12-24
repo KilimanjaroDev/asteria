@@ -4,7 +4,7 @@ import { pulse } from './cardPulse'
 import { PlayerProgress } from './PlayerProgress'
 import { QUESTS, doneToday, isFinished, unseenFinished, type Progress, type QuestDraft, type QuestId, type QuestKind } from './progress'
 import { QuestCard } from './QuestCard'
-import { WIZARD_STEPS, questNotes, type WizardStep } from './questSteps'
+import { WIZARD_STEPS, firstStepText, questNotes, type WizardStep } from './questSteps'
 import { QuestWizard, type WizardLabels } from './QuestWizard'
 
 type Labels = WizardLabels &
@@ -205,7 +205,7 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onSee
                   <QuestCard
                     key={quest.id}
                     name={quest.name}
-                    text={quest.text}
+                    text={firstStepText(quest, labels)}
                     language={language}
                     reward={quest.reward}
                     notes={[

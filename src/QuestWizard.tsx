@@ -21,7 +21,7 @@ import {
   type QuestKind,
   type Weekday,
 } from './progress'
-import { WIZARD_STEPS, questNotes, type NoteLabels, type WizardStep } from './questSteps'
+import { WIZARD_STEPS, firstStepText, questNotes, type NoteLabels, type WizardStep } from './questSteps'
 import { StatEmblem } from './StatEmblem'
 import { STATS, type StatId } from './stats'
 
@@ -36,8 +36,10 @@ export type WizardLabels = Record<
   | 'wizardNameQuestion'
   | 'questName'
   | 'questNamePlaceholder'
-  | 'questText'
-  | 'questTextPlaceholder'
+  | 'wizardFirstStepQuestion'
+  | 'firstStepHint'
+  | 'firstStepPlaceholder'
+  | 'firstStepShown'
   | 'wizardRepeatQuestion'
   | 'once'
   | 'repeated'
@@ -136,7 +138,7 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
   const [kind, setKind] = useState<QuestKind>(firstKind)
   const [area, setArea] = useState<QuestArea | null>(null)
   const [name, setName] = useState('')
-  const [text, setText] = useState('')
+  const [firstStep, setFirstStep] = useState('')
   const [repeated, setRepeated] = useState(false)
   const [frequency, setFrequency] = useState<Frequency>('daily')
   /** How long, in days, weeks or months by the frequency. */
@@ -153,10 +155,10 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
   const index = STEPS.indexOf(step)
 
   // The question of a new step is read out and the view starts from it.
-  const firstStep = useRef(true)
+  const firstShown = useRef(true)
   useEffect(() => {
-    if (firstStep.current) {
-      firstStep.current = false
+    if (firstShown.current) {
+      firstShown.current = false
       return
     }
     questionRef.current?.focus()
@@ -167,7 +169,7 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
     kind,
     area: area ?? AREAS[0],
     name,
-    text,
+    firstStep,
     frequency: repeated ? frequency : null,
     steps: repeated ? stepsOf(frequency, count, weekdays) : 1,
     stats,
@@ -202,6 +204,7 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
     kind: labels.wizardKindQuestion,
     area: labels.wizardAreaQuestion,
     name: labels.wizardNameQuestion,
+    firstStep: labels.wizardFirstStepQuestion,
     repeat: labels.wizardRepeatQuestion,
     stats: labels.wizardStatsQuestion,
     summary: labels.wizardSummary,
@@ -280,18 +283,23 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
               }}
             />
           </label>
-          <label className="quest-field">
-            <span className="quest-field__label">{labels.questText}</span>
-            <textarea
-              className="name-input quest-field__input quest-field__text"
-              value={text}
-              maxLength={200}
-              rows={3}
-              placeholder={labels.questTextPlaceholder}
-              onChange={(event) => setText(event.target.value)}
-            />
-          </label>
         </div>
+      )}
+
+      {step === 'firstStep' && (
+        <>
+          <p className="quest-wizard__hint" id="quest-new-first-step-hint">{labels.firstStepHint}</p>
+          <textarea
+            className="name-input quest-field__input quest-field__text"
+            value={firstStep}
+            maxLength={200}
+            rows={3}
+            placeholder={labels.firstStepPlaceholder}
+            aria-labelledby="quest-wizard-question"
+            aria-describedby="quest-new-first-step-hint"
+            onChange={(event) => setFirstStep(event.target.value)}
+          />
+        </>
       )}
 
       {step === 'repeat' && (
@@ -431,7 +439,7 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
         <ul className="quest-list">
           <QuestCard
             name={name.trim()}
-            text={text.trim()}
+            text={firstStepText(draft, labels)}
             language={language}
             reward={questReward(kind, draft.steps)}
             notes={[kind === 'main' ? labels.questsMain : labels.questsSide, ...questNotes(draft, labels)]}
