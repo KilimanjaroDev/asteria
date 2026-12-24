@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { BackButton } from './BackButton'
 import { pulse } from './cardPulse'
 import { PlayerProgress } from './PlayerProgress'
-import { QUESTS, doneToday, isFinished, type Progress, type QuestDraft, type QuestId, type QuestKind } from './progress'
+import { QUESTS, doneToday, isFinished, unseenFinished, type Progress, type QuestDraft, type QuestId, type QuestKind } from './progress'
 import { QuestCard } from './QuestCard'
 import { WIZARD_STEPS, questNotes, type WizardStep } from './questSteps'
 import { QuestWizard, type WizardLabels } from './QuestWizard'
@@ -22,6 +22,7 @@ type Labels = WizardLabels &
     | 'markDone'
     | 'questCreated'
     | 'markedToday'
+    | 'unseenQuests'
     | 'questStreak',
     string
   > &
@@ -34,6 +35,8 @@ type QuestPanelProps = {
   onCreate: (draft: QuestDraft) => void
   /** The player marks one more step of their quest as done, on their word. */
   onStep: (id: string) => void
+  /** The player has opened the Finished tab. */
+  onSeeFinished: () => void
   onClose: () => void
 }
 
@@ -42,7 +45,13 @@ type Shelf = 'active' | 'finished'
 /** How long the word that a quest is made stays, in milliseconds. */
 const CREATED_FOR = 4000
 
-type Tab<Id extends string> = { id: Id; label: string; modifier: string }
+type Tab<Id extends string> = {
+  id: Id
+  label: string
+  modifier: string
+  /** A number in a red ring, like unread letters, and what it means for a screen reader. */
+  badge?: { count: number; label: string }
+}
 
 type QuestTabsProps<Id extends string> = {
   name: string
@@ -70,6 +79,12 @@ function QuestTabs<Id extends string>({ name, label, tabs, value, language, onSe
             }}
           />
           <span className="magic-card__name" lang={language}>{tab.label}</span>
+          {tab.badge && tab.badge.count > 0 && (
+            <>
+              <span className="quest-tab__badge" aria-hidden="true">{tab.badge.count}</span>
+              <span className="visually-hidden">, {tab.badge.label}</span>
+            </>
+          )}
         </label>
       ))}
     </div>
@@ -81,7 +96,7 @@ function QuestTabs<Id extends string>({ name, label, tabs, value, language, onSe
  * are on tabs of their own; under the active ones a new quest is made. The quests of the game are done by doing
  * them, those of the player on their word.
  */
-export function QuestPanel({ progress, language, labels, onCreate, onStep, onClose }: QuestPanelProps) {
+export function QuestPanel({ progress, language, labels, onCreate, onStep, onSeeFinished, onClose }: QuestPanelProps) {
   const isDone = (id: QuestId) => progress.done.includes(id)
   const gameQuests = (of: QuestKind, finished: boolean) =>
     QUESTS.filter((quest) => isDone(quest.id) === finished && (finished || (quest.kind as QuestKind) === of))
@@ -104,6 +119,7 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onClo
   }, [created])
 
   const finished = shelf === 'finished'
+  const unseen = unseenFinished(progress)
   const shownGame = gameQuests(kind, finished)
   const shownPlayer = playerQuests(kind, finished)
   const empty = finished ? labels.noFinishedQuests : kind === 'main' ? labels.noMainQuests : labels.noSideQuests
@@ -145,11 +161,19 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onClo
               label={labels.questsShown}
               tabs={[
                 { id: 'active', label: labels.questsActive, modifier: 'active' },
-                { id: 'finished', label: labels.questsFinished, modifier: 'finished' },
+                {
+                  id: 'finished',
+                  label: labels.questsFinished,
+                  modifier: 'finished',
+                  badge: { count: unseen, label: labels.unseenQuests.replace('{n}', String(unseen)) },
+                },
               ]}
               value={shelf}
               language={language}
-              onSelect={setShelf}
+              onSelect={(next) => {
+                setShelf(next)
+                if (next === 'finished') onSeeFinished()
+              }}
             />
             {!finished && (
               <QuestTabs

@@ -11,10 +11,12 @@ export type Progress = {
   quests: readonly PlayerQuest[]
   /** Experience gathered by each attribute; every STAT_XP_PER_POINT of it is one more point. */
   statXp: Partial<Record<StatId, number>>
+  /** The finished quests the player has already seen on the Finished tab; the others wait there like new letters. */
+  seenFinished: readonly string[]
 }
 
 /** Every player starts with this. */
-export const START_PROGRESS: Progress = { gold: 100, xp: 0, done: [], quests: [], statXp: {} }
+export const START_PROGRESS: Progress = { gold: 100, xp: 0, done: [], quests: [], statXp: {}, seenFinished: [] }
 
 /** Experience a level takes: 100 XP lead from level 1 to level 2, and so on. */
 export const XP_PER_LEVEL = 100
@@ -45,6 +47,20 @@ export const QUESTS = [
 export type QuestKind = 'main' | 'side'
 
 export type QuestId = (typeof QUESTS)[number]['id']
+
+/** The areas of life a quest of the player belongs to. */
+export const AREAS = ['sport', 'career', 'material', 'mind', 'social', 'spirit'] as const
+export type QuestArea = (typeof AREAS)[number]
+
+/** The attributes an area trains, chosen first in the wizard; the player may change them. */
+export const AREA_STATS: Record<QuestArea, readonly StatId[]> = {
+  sport: ['strength', 'agility'],
+  career: ['mastery', 'intelligence'],
+  material: ['mastery'],
+  mind: ['intelligence'],
+  social: ['charisma'],
+  spirit: ['wisdom'],
+}
 
 /** How often a quest of several steps is done. */
 export const FREQUENCIES = ['daily', 'fewWeekly', 'weekly', 'monthly'] as const
@@ -101,6 +117,7 @@ export const STAT_XP_PER_POINT = 100
 /** What the player says about a new quest; the game works out the reward. */
 export type QuestDraft = {
   kind: QuestKind
+  area: QuestArea
   name: string
   text: string
   /** Null: done once. */
@@ -181,6 +198,19 @@ function paidAfter(total: number, done: number, steps: number) {
 }
 
 export const isFinished = (quest: PlayerQuest) => quest.stepsDone >= quest.steps
+
+/** The finished quests, those of the game and the player's own. */
+export const finishedIds = (progress: Progress): string[] => [
+  ...progress.done,
+  ...progress.quests.filter(isFinished).map((quest) => quest.id),
+]
+
+/** How many quests were finished since the Finished tab was last opened. */
+export const unseenFinished = (progress: Progress) => finishedIds(progress).filter((id) => !progress.seenFinished.includes(id)).length
+
+/** The player has opened the Finished tab and seen everything on it; returns the same object if nothing was new. */
+export const seeFinished = (progress: Progress): Progress =>
+  unseenFinished(progress) ? { ...progress, seenFinished: finishedIds(progress) } : progress
 
 /** Earned attribute points, on top of those handed out at the start. */
 export const earnedPoints = (progress: Progress, stat: StatId) => Math.floor((progress.statXp[stat] ?? 0) / STAT_XP_PER_POINT)

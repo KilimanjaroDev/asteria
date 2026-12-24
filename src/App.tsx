@@ -21,7 +21,7 @@ import { MagicChoices } from './MagicChoices'
 import { HAIR_STYLE_IDS, hairUrl, type HairStyleId } from './hairStyles'
 import { HERITAGES, HERITAGE_IDS, randomFace, type FaceSliderValues, type HeritageId } from './faceShape'
 import { PlayerPanel } from './PlayerPanel'
-import { START_PROGRESS, XP_PER_LEVEL, addQuest, completeQuests, completeStep, levelOf, xpInLevel } from './progress'
+import { START_PROGRESS, XP_PER_LEVEL, addQuest, completeQuests, completeStep, levelOf, seeFinished, xpInLevel } from './progress'
 import { QuestPanel } from './QuestPanel'
 import { Coin } from './PlayerProgress'
 import { ResetButton } from './ResetButton'
@@ -238,6 +238,14 @@ const translations = {
     wizardKindQuestion: 'What kind of quest is it?',
     mainQuestHint: 'Your great goal.',
     sideQuestHint: 'A smaller deed or a habit.',
+    wizardAreaQuestion: 'Which area of life is it in?',
+    questArea: 'Area',
+    sportArea: 'Sport',
+    careerArea: 'Career',
+    materialArea: 'Material',
+    mindArea: 'Mind',
+    socialArea: 'Social',
+    spiritArea: 'Spiritual',
     wizardNameQuestion: 'What is your quest?',
     questName: 'Name',
     questNamePlaceholder: 'Buy a car',
@@ -274,6 +282,7 @@ const translations = {
     wizardStatsHint: 'Choose one or two attributes.',
     questCreated: 'Your quest is created!',
     markedToday: 'Done today',
+    unseenQuests: '{n} new',
     questStreak: 'On time {n} in a row',
     wizardSummary: 'Your quest',
     statsRaised: 'Trains',
@@ -493,6 +502,14 @@ const translations = {
     wizardKindQuestion: 'Який це квест?',
     mainQuestHint: 'Твоя велика ціль.',
     sideQuestHint: 'Менша справа чи звичка.',
+    wizardAreaQuestion: 'До якої сфери життя він належить?',
+    questArea: 'Сфера',
+    sportArea: 'Спортивна',
+    careerArea: 'Професійна',
+    materialArea: 'Матеріальна',
+    mindArea: 'Інтелектуальна',
+    socialArea: 'Соціальна',
+    spiritArea: 'Духовна',
     wizardNameQuestion: 'Що це за квест?',
     questName: 'Назва',
     questNamePlaceholder: 'Купити машину',
@@ -529,6 +546,7 @@ const translations = {
     wizardStatsHint: 'Вибери одну чи дві характеристики.',
     questCreated: 'Квест успішно створено!',
     markedToday: 'Сьогодні виконано',
+    unseenQuests: 'нових: {n}',
     questStreak: 'Вчасно {n} поспіль',
     wizardSummary: 'Твій квест',
     statsRaised: 'Прокачує',
@@ -1125,6 +1143,7 @@ function App() {
                     void pickSound.play()
                     setProgress((now) => completeStep(now, id))
                   }}
+                  onSeeFinished={() => setProgress(seeFinished)}
                   onClose={() => setShowQuestScreen(false)}
                 />
               )}

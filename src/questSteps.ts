@@ -1,14 +1,17 @@
-import type { Frequency, QuestDraft, Weekday } from './progress'
+import type { Frequency, QuestArea, QuestDraft, Weekday } from './progress'
 import type { StatId } from './stats'
 
 /** The questions of a new quest, one to a screen. */
-export const WIZARD_STEPS = ['kind', 'name', 'repeat', 'stats', 'summary'] as const
+export const WIZARD_STEPS = ['kind', 'area', 'name', 'repeat', 'stats', 'summary'] as const
 export type WizardStep = (typeof WIZARD_STEPS)[number]
 
 /** Short names of the days of the week, Monday first. */
 export type WeekdayLabel = `weekday${Weekday}`
 
-export type NoteLabels = Record<Frequency | StatId | WeekdayLabel | 'once' | 'statsRaised' | 'atTime' | 'onMonthDay', string>
+/** The names of the areas of life. */
+export type AreaLabel = `${QuestArea}Area`
+
+export type NoteLabels = Record<Frequency | StatId | WeekdayLabel | AreaLabel | 'once' | 'statsRaised' | 'questArea' | 'atTime' | 'onMonthDay', string>
 
 /** When the steps of a quest fall, in words: "Every day at 12:00", "Mon, Fri at 18:00", "Every month, on day 20". */
 export function questWhen(quest: Pick<QuestDraft, 'frequency' | 'schedule'>, labels: NoteLabels) {
@@ -23,8 +26,12 @@ export function questWhen(quest: Pick<QuestDraft, 'frequency' | 'schedule'>, lab
 }
 
 /** Lines under a quest: when and how far, and what it trains. */
-export function questNotes(quest: Pick<QuestDraft, 'frequency' | 'schedule' | 'steps' | 'stats'>, labels: NoteLabels, stepsDone?: number) {
+export function questNotes(quest: Pick<QuestDraft, 'area' | 'frequency' | 'schedule' | 'steps' | 'stats'>, labels: NoteLabels, stepsDone?: number) {
   const when = questWhen(quest, labels)
   const often = quest.frequency ? `${when} · ${stepsDone === undefined ? '' : `${stepsDone} / `}${quest.steps}` : when
-  return [often, `${labels.statsRaised}: ${quest.stats.map((stat) => labels[stat]).join(', ')}`]
+  return [
+    `${labels.questArea}: ${labels[`${quest.area}Area`]}`,
+    often,
+    `${labels.statsRaised}: ${quest.stats.map((stat) => labels[stat]).join(', ')}`,
+  ]
 }

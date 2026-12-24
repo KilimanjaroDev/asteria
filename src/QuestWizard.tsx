@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { pulse } from './cardPulse'
 import { QuestCard } from './QuestCard'
 import {
+  AREAS,
+  AREA_STATS,
   FREQUENCIES,
   LOCKED_QUEST_STATS,
   MAX_COUNT,
@@ -14,6 +16,7 @@ import {
   questReward,
   stepsOf,
   type Frequency,
+  type QuestArea,
   type QuestDraft,
   type QuestKind,
   type Weekday,
@@ -29,6 +32,7 @@ export type WizardLabels = Record<
   | 'questsSide'
   | 'mainQuestHint'
   | 'sideQuestHint'
+  | 'wizardAreaQuestion'
   | 'wizardNameQuestion'
   | 'questName'
   | 'questNamePlaceholder'
@@ -130,6 +134,7 @@ type QuestWizardProps = {
  */
 export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, labels, onCreate }: QuestWizardProps) {
   const [kind, setKind] = useState<QuestKind>(firstKind)
+  const [area, setArea] = useState<QuestArea | null>(null)
   const [name, setName] = useState('')
   const [text, setText] = useState('')
   const [repeated, setRepeated] = useState(false)
@@ -160,6 +165,7 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
   const weekdays = frequency === 'fewWeekly' ? fewDays : frequency === 'weekly' ? [weekday] : []
   const draft: QuestDraft = {
     kind,
+    area: area ?? AREAS[0],
     name,
     text,
     frequency: repeated ? frequency : null,
@@ -169,7 +175,15 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
   }
   const tooFewDays = repeated && frequency === 'fewWeekly' && fewDays.length < MIN_FEW_WEEKDAYS
   const canGoOn =
-    step === 'name' ? name.trim().length > 0 : step === 'stats' ? stats.length > 0 : step === 'repeat' ? !tooFewDays : true
+    step === 'area'
+      ? area !== null
+      : step === 'name'
+        ? name.trim().length > 0
+        : step === 'stats'
+          ? stats.length > 0
+          : step === 'repeat'
+            ? !tooFewDays
+            : true
 
   function goOn() {
     if (!canGoOn) return
@@ -186,6 +200,7 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
 
   const question = {
     kind: labels.wizardKindQuestion,
+    area: labels.wizardAreaQuestion,
     name: labels.wizardNameQuestion,
     repeat: labels.wizardRepeatQuestion,
     stats: labels.wizardStatsQuestion,
@@ -218,6 +233,28 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
               />
               <span className="magic-card__name" lang={language}>{id === 'main' ? labels.questsMain : labels.questsSide}</span>
               <span className="quest-kind__hint">{id === 'main' ? labels.mainQuestHint : labels.sideQuestHint}</span>
+            </label>
+          ))}
+        </div>
+      )}
+
+      {step === 'area' && (
+        <div className="magic-cards quest-areas" role="radiogroup" aria-labelledby="quest-wizard-question">
+          {AREAS.map((id) => (
+            <label key={id} className={`stat-card magic-card quest-tab quest-area quest-area--${id}`}>
+              <input
+                type="radio"
+                name="quest-new-area"
+                value={id}
+                checked={area === id}
+                onChange={(event) => {
+                  setArea(id)
+                  // The area's own attributes are chosen first; the player may change them later.
+                  setStats(AREA_STATS[id])
+                  if (event.target.parentElement) pulse(event.target.parentElement)
+                }}
+              />
+              <span className="magic-card__name" lang={language}>{labels[`${id}Area`]}</span>
             </label>
           ))}
         </div>

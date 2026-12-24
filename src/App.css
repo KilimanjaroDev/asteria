@@ -1712,9 +1712,50 @@
 }
 
 .quest-tab--active { --path-color: #a33a2c; }
+
+/* Quests finished and not yet seen: a red ring with their number on the corner of the tab, like unread letters. */
+.stat-card > .quest-tab__badge {
+  position: absolute;
+  z-index: 2;
+  top: -8px;
+  right: -7px;
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1.5px solid #ffe2a0;
+  border-radius: 11px;
+  background: radial-gradient(circle at 35% 30%, #d9523d, #9e2a1d);
+  box-shadow: 0 0 8px 2px rgba(255, 120, 70, 0.6), 0 2px 3px rgba(37, 22, 42, 0.5);
+  color: #fff6e0;
+  font: 700 13px/1 Georgia, 'Times New Roman', serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  pointer-events: none;
+  animation: quest-badge 600ms ease-out;
+}
+
+@keyframes quest-badge {
+  0% { transform: scale(0); }
+  70% { transform: scale(1.2); }
+  100% { transform: none; }
+}
 .quest-tab--finished { --path-color: #4f7a35; }
 .quest-tab--main { --path-color: #a06a14; }
 .quest-tab--side { --path-color: #3a5c9e; }
+
+/* The areas of life: six magic buttons in three rows, each in the colour of the attribute it trains most. */
+.quest-areas {
+  gap: 8px;
+}
+
+.quest-areas > .magic-card.quest-area { min-height: 50px; }
+.quest-areas > .quest-area.quest-area--sport { --path-color: #a33a2c; }
+.quest-areas > .quest-area.quest-area--career { --path-color: #a06a14; }
+.quest-areas > .quest-area.quest-area--material { --path-color: #4f7a35; }
+.quest-areas > .quest-area.quest-area--mind { --path-color: #3a5c9e; }
+.quest-areas > .quest-area.quest-area--social { --path-color: #a8436f; }
+.quest-areas > .quest-area.quest-area--spirit { --path-color: #7a4f9a; }
 
 .quest-empty {
   margin: 0;
@@ -3420,6 +3461,7 @@
   .home-gold,
   .home-gold strong,
   .quest-created,
+  .quest-tab__badge,
   .auth-card--body,
   .body-panel,
   .body-panel__name,
