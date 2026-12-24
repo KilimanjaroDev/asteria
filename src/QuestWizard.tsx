@@ -50,7 +50,6 @@ export type WizardLabels = Record<
   | 'moreSteps'
   | 'wizardStatsQuestion'
   | 'wizardStatsHint'
-  | 'lockedStatsHint'
   | 'wizardSummary'
   | 'statsRaised'
   | 'wizardNext'
@@ -368,20 +367,15 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
         <>
           <p className="quest-wizard__hint">{labels.wizardStatsHint}</p>
           <div className="magic-cards quest-stats" role="group" aria-labelledby="quest-wizard-question">
-            {STATS.map((stat) => {
+            {STATS.filter((stat) => !LOCKED_QUEST_STATS.includes(stat)).map((stat) => {
               const checked = stats.includes(stat)
-              const locked = LOCKED_QUEST_STATS.includes(stat)
               const full = !checked && stats.length >= MAX_QUEST_STATS
               return (
-                <label
-                  key={stat}
-                  className={`stat-card magic-card quest-stat${full ? ' quest-stat--full' : ''}${locked ? ' quest-stat--locked' : ''}`}
-                >
+                <label key={stat} className={`stat-card magic-card quest-stat quest-stat--${stat}${full ? ' quest-stat--full' : ''}`}>
                   <input
                     type="checkbox"
                     checked={checked}
-                    disabled={full || locked}
-                    aria-describedby={locked ? 'quest-locked-stats' : undefined}
+                    disabled={full}
                     onChange={(event) => {
                       setStats(checked ? stats.filter((one) => one !== stat) : [...stats, stat])
                       if (event.target.parentElement) pulse(event.target.parentElement)
@@ -393,7 +387,6 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
               )
             })}
           </div>
-          <p className="quest-wizard__hint quest-wizard__hint--small" id="quest-locked-stats">{labels.lockedStatsHint}</p>
         </>
       )}
 

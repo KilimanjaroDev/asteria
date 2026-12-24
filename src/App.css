@@ -1903,21 +1903,8 @@
   opacity: 0.55;
 }
 
-.quest-stat--full input,
-.quest-stat--locked input {
+.quest-stat--full input {
   cursor: default;
-}
-
-/* Discipline and Endurance grow by themselves, so a quest cannot train them: faded like stone, never chosen. */
-.quest-stat--locked {
-  filter: grayscale(0.85);
-  opacity: 0.4;
-}
-
-.quest-wizard__hint--small {
-  font-size: 12.5px;
-  font-style: italic;
-  opacity: 0.9;
 }
 
 /* The days of the week: seven small magic buttons in one row. */
@@ -2005,14 +1992,13 @@
   }
 }
 
-.quest-stats > .magic-card:nth-child(1) { --path-color: #a33a2c; }
-.quest-stats > .magic-card:nth-child(2) { --path-color: #2f7f7a; }
-.quest-stats > .magic-card:nth-child(3) { --path-color: #4f7a35; }
-.quest-stats > .magic-card:nth-child(4) { --path-color: #3a5c9e; }
-.quest-stats > .magic-card:nth-child(5) { --path-color: #a8436f; }
-.quest-stats > .magic-card:nth-child(6) { --path-color: #7a4f9a; }
-.quest-stats > .magic-card:nth-child(7) { --path-color: #56617a; }
-.quest-stats > .magic-card:nth-child(8) { --path-color: #a06a14; }
+/* Each attribute keeps its colour; Endurance and Discipline grow by themselves and are not offered. */
+.quest-stats > .magic-card.quest-stat--strength { --path-color: #a33a2c; }
+.quest-stats > .magic-card.quest-stat--agility { --path-color: #2f7f7a; }
+.quest-stats > .magic-card.quest-stat--intelligence { --path-color: #3a5c9e; }
+.quest-stats > .magic-card.quest-stat--charisma { --path-color: #a8436f; }
+.quest-stats > .magic-card.quest-stat--wisdom { --path-color: #7a4f9a; }
+.quest-stats > .magic-card.quest-stat--mastery { --path-color: #a06a14; }
 
 .quest-card__note {
   margin: 0 0 4px;
