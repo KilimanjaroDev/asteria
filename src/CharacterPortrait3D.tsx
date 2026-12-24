@@ -495,6 +495,7 @@ export function CharacterPortrait3D({
       const [gltf, arch] = await Promise.all([loader.loadAsync(modelUrl), isFullBody ? loadArch(loader) : undefined])
       if (disposed) {
         renderer.dispose()
+        renderer.forceContextLoss()
         return
       }
 
@@ -1283,6 +1284,7 @@ export function CharacterPortrait3D({
       await warmUp(THREE, renderer, scene, camera, () => 0, () => disposed)
       if (disposed) {
         renderer.dispose()
+        renderer.forceContextLoss()
         return
       }
 
@@ -1386,6 +1388,9 @@ export function CharacterPortrait3D({
           }
         })
         renderer.dispose()
+        // The graphics context goes at once, not whenever the page cleans up: each screen makes a new one, and those
+        // left waiting hold the memory of the graphics card, which a laptop chip may lose, and Chrome then bars 3D.
+        renderer.forceContextLoss()
         canvas.remove()
       }
     }
