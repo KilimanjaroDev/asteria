@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { BackButton } from './BackButton'
 import { pulse } from './cardPulse'
 import { PlayerProgress } from './PlayerProgress'
-import { QUESTS, isFinished, type Progress, type QuestDraft, type QuestId, type QuestKind } from './progress'
+import { QUESTS, doneToday, isFinished, type Progress, type QuestDraft, type QuestId, type QuestKind } from './progress'
 import { QuestCard } from './QuestCard'
 import { WIZARD_STEPS, questNotes, type WizardStep } from './questSteps'
 import { QuestWizard, type WizardLabels } from './QuestWizard'
@@ -20,7 +20,9 @@ type Labels = WizardLabels &
     | 'noSideQuests'
     | 'noFinishedQuests'
     | 'markDone'
-    | 'questCreated',
+    | 'questCreated'
+    | 'markedToday'
+    | 'questStreak',
     string
   > &
   Record<`${QuestId}Quest` | `${QuestId}QuestText`, string>
@@ -182,22 +184,28 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onClo
                     text={quest.text}
                     language={language}
                     reward={quest.reward}
-                    notes={questNotes(quest, labels, quest.frequency ? quest.stepsDone : undefined)}
+                    notes={[
+                      ...questNotes(quest, labels, quest.frequency ? quest.stepsDone : undefined),
+                      ...(!finished && quest.streak >= 2 ? [labels.questStreak.replace('{n}', String(quest.streak))] : []),
+                    ]}
                     labels={labels}
                     done={finished}
                   >
-                    {!finished && (
-                      <button
-                        type="button"
-                        className="quest-card__mark"
-                        onClick={(event) => {
-                          pulse(event.currentTarget)
-                          onStep(quest.id)
-                        }}
-                      >
-                        {labels.markDone}
-                      </button>
-                    )}
+                    {!finished &&
+                      (doneToday(quest) ? (
+                        <span className="quest-card__today">{labels.markedToday}</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="quest-card__mark"
+                          onClick={(event) => {
+                            pulse(event.currentTarget)
+                            onStep(quest.id)
+                          }}
+                        >
+                          {labels.markDone}
+                        </button>
+                      ))}
                   </QuestCard>
                 ))}
               </ul>

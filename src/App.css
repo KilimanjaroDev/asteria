@@ -2036,6 +2036,13 @@
   text-transform: uppercase;
 }
 
+.quest-card__today {
+  margin-left: auto;
+  color: #4f7a35;
+  font-size: 13px;
+  font-style: italic;
+}
+
 .quest-card__mark:focus-visible {
   outline: 2px solid #762d20;
   outline-offset: 2px;

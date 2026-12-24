@@ -116,7 +116,55 @@ export type PlayerQuest = QuestDraft & {
   id: string
   reward: { xp: number; gold: number }
   stepsDone: number
+  /** The day it was made and the day its last step was marked, as dayKey writes them. */
+  created: string
+  lastDone: string | null
+  /** Steps done on their day one after another, with no day of the schedule missed between them. */
+  streak: number
 }
+
+/** A day of the player's own calendar, "YYYY-MM-DD". */
+export function dayKey(date: Date) {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function dayOf(key: string) {
+  const [year, month, day] = key.split('-').map(Number)
+  return new Date(year, month - 1, day)
+}
+
+/** Whether a step of the quest falls on this day: a monthly one on its day, or the last of a shorter month. */
+export function isQuestDay(quest: Pick<QuestDraft, 'frequency' | 'schedule'>, date: Date) {
+  const { frequency, schedule } = quest
+  if (!frequency || frequency === 'daily' || !schedule) return true
+  if (frequency === 'monthly') {
+    if (!schedule.monthDay) return true
+    const monthLength = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
+    return date.getDate() === Math.min(schedule.monthDay, monthLength)
+  }
+  const weekday = ((date.getDay() + 6) % 7) + 1
+  return !schedule.weekdays.length || schedule.weekdays.includes(weekday as Weekday)
+}
+
+/** Whether a day of the schedule went by without its step, after `from` and before `to` (both left out). */
+function missedBetween(quest: PlayerQuest, from: string, to: string) {
+  const day = dayOf(from)
+  for (day.setDate(day.getDate() + 1); dayKey(day) < to; day.setDate(day.getDate() + 1)) {
+    if (isQuestDay(quest, day)) return true
+  }
+  return false
+}
+
+/**
+ * Discipline grows from regularity alone, never from a quest's choice: a step done on its own day gives it a share
+ * of what the step pays, a quarter for the first in a row and growing to the whole from the fourth on; a step done
+ * late, or after a missed day of the schedule, starts the row again. A quest done once has no row.
+ */
+const FULL_STREAK = 4
+
+/** Whether the player has already marked a step of this quest today: one step a day at most. */
+export const doneToday = (quest: PlayerQuest, now = new Date()) => quest.lastDone === dayKey(now)
 
 /** Experience and gold for the whole quest: more steps pay more, but less than in proportion, and a main quest thrice. */
 export function questReward(kind: QuestKind, steps: number) {
@@ -149,25 +197,34 @@ export function addQuest(progress: Progress, draft: QuestDraft): Progress {
     id: `quest-${Date.now().toString(36)}-${progress.quests.length}`,
     reward: questReward(draft.kind, steps),
     stepsDone: 0,
+    created: dayKey(new Date()),
+    lastDone: null,
+    streak: 0,
   }
   return { ...progress, quests: [...progress.quests, quest] }
 }
 
 /** Pays one more step of a quest: its share of experience and gold, and the experience goes to its attributes too. */
-export function completeStep(progress: Progress, id: string): Progress {
+export function completeStep(progress: Progress, id: string, now = new Date()): Progress {
   const quest = progress.quests.find((one) => one.id === id)
-  if (!quest || isFinished(quest)) return progress
+  if (!quest || isFinished(quest) || doneToday(quest, now)) return progress
+  const today = dayKey(now)
   const done = quest.stepsDone + 1
   const xp = paidAfter(quest.reward.xp, done, quest.steps) - paidAfter(quest.reward.xp, quest.stepsDone, quest.steps)
   const gold = paidAfter(quest.reward.gold, done, quest.steps) - paidAfter(quest.reward.gold, quest.stepsDone, quest.steps)
   const statXp = { ...progress.statXp }
   for (const stat of quest.stats) statXp[stat] = (statXp[stat] ?? 0) + xp / quest.stats.length
+  let streak = 0
+  if (quest.frequency && isQuestDay(quest, now)) {
+    streak = missedBetween(quest, quest.lastDone ?? quest.created, today) ? 1 : quest.streak + 1
+    statXp.selfDiscipline = (statXp.selfDiscipline ?? 0) + (xp * Math.min(streak, FULL_STREAK)) / FULL_STREAK
+  }
   return {
     ...progress,
     xp: progress.xp + xp,
     gold: progress.gold + gold,
     statXp,
-    quests: progress.quests.map((one) => (one === quest ? { ...one, stepsDone: done } : one)),
+    quests: progress.quests.map((one) => (one === quest ? { ...one, stepsDone: done, lastDone: today, streak } : one)),
   }
 }
 
