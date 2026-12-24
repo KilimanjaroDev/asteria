@@ -50,15 +50,50 @@ export type QuestId = (typeof QUESTS)[number]['id']
 export const FREQUENCIES = ['daily', 'fewWeekly', 'weekly', 'monthly'] as const
 export type Frequency = (typeof FREQUENCIES)[number]
 
-/** A first guess at how many times in all, for each frequency: about a month or two of it. */
-export const SUGGESTED_STEPS: Record<Frequency, number> = { daily: 30, fewWeekly: 12, weekly: 8, monthly: 6 }
+/** Days of the week, Monday first, as ISO numbers them. */
+export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const
+export type Weekday = (typeof WEEKDAYS)[number]
+
+/**
+ * When the steps of a quest fall: the days of the week (a few times a week, or the one day of a weekly quest),
+ * the day of the month of a monthly one, and the time of day, if the player set one ("HH:MM").
+ */
+export type QuestSchedule = {
+  weekdays: readonly Weekday[]
+  monthDay: number | null
+  time: string
+}
+
+/** The player counts a quest in days, weeks or months, by how often it is done. */
+export const UNIT_OF: Record<Frequency, 'days' | 'weeks' | 'months'> = { daily: 'days', fewWeekly: 'weeks', weekly: 'weeks', monthly: 'months' }
+
+/** A first guess at how long, for each frequency: about a month or two of it. */
+export const SUGGESTED_COUNT: Record<Frequency, number> = { daily: 30, fewWeekly: 4, weekly: 8, monthly: 6 }
+
+/** How long a quest of several steps may last, in its own unit: at most about a year, or two of months. */
+export const MIN_COUNT: Record<Frequency, number> = { daily: 2, fewWeekly: 1, weekly: 2, monthly: 2 }
+export const MAX_COUNT: Record<Frequency, number> = { daily: 365, fewWeekly: 52, weekly: 52, monthly: 24 }
 
 /** A quest of several steps has at least two and at most a year of daily ones. */
 export const MIN_STEPS = 2
 export const MAX_STEPS = 365
 
+/** A few times a week means two days or more; one day is a weekly quest. */
+export const MIN_FEW_WEEKDAYS = 2
+
+/** How many steps a quest has in all: one for each day, week or month, or for each chosen day of each week. */
+export function stepsOf(frequency: Frequency, count: number, weekdays: readonly Weekday[]) {
+  return frequency === 'fewWeekly' ? count * weekdays.length : count
+}
+
 /** At most this many attributes a quest raises, so that points are not handed out right and left. */
 export const MAX_QUEST_STATS = 2
+
+/**
+ * Attributes a quest of the player cannot train: Discipline grows from doing the quests regularly,
+ * and Endurance (health) follows Strength and Agility.
+ */
+export const LOCKED_QUEST_STATS: readonly StatId[] = ['selfDiscipline', 'endurance']
 
 /** Experience an attribute gathers for one more point. */
 export const STAT_XP_PER_POINT = 100
@@ -72,6 +107,8 @@ export type QuestDraft = {
   frequency: Frequency | null
   steps: number
   stats: readonly StatId[]
+  /** When its steps fall; null for a quest done once. */
+  schedule: QuestSchedule | null
 }
 
 /** A quest the player has made. */
@@ -107,7 +144,8 @@ export function addQuest(progress: Progress, draft: QuestDraft): Progress {
     name: draft.name.trim(),
     text: draft.text.trim(),
     steps,
-    stats: draft.stats.slice(0, MAX_QUEST_STATS),
+    stats: draft.stats.filter((stat) => !LOCKED_QUEST_STATS.includes(stat)).slice(0, MAX_QUEST_STATS),
+    schedule: draft.frequency ? draft.schedule : null,
     id: `quest-${Date.now().toString(36)}-${progress.quests.length}`,
     reward: questReward(draft.kind, steps),
     stepsDone: 0,

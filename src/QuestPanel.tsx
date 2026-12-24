@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BackButton } from './BackButton'
 import { pulse } from './cardPulse'
 import { PlayerProgress } from './PlayerProgress'
@@ -19,7 +19,8 @@ type Labels = WizardLabels &
     | 'noMainQuests'
     | 'noSideQuests'
     | 'noFinishedQuests'
-    | 'markDone',
+    | 'markDone'
+    | 'questCreated',
     string
   > &
   Record<`${QuestId}Quest` | `${QuestId}QuestText`, string>
@@ -35,6 +36,9 @@ type QuestPanelProps = {
 }
 
 type Shelf = 'active' | 'finished'
+
+/** How long the word that a quest is made stays, in milliseconds. */
+const CREATED_FOR = 4000
 
 type Tab<Id extends string> = { id: Id; label: string; modifier: string }
 
@@ -88,6 +92,14 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onClo
   const [kind, setKind] = useState<QuestKind>(() => (waiting('main') || !waiting('side') ? 'main' : 'side'))
   /** The question of the new quest on the screen; null while the list is shown. */
   const [wizardStep, setWizardStep] = useState<WizardStep | null>(null)
+  /** The name of the quest just made, for the word that it is made; null once that has faded. */
+  const [created, setCreated] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (created === null) return
+    const timer = window.setTimeout(() => setCreated(null), CREATED_FOR)
+    return () => window.clearTimeout(timer)
+  }, [created])
 
   const finished = shelf === 'finished'
   const shownGame = gameQuests(kind, finished)
@@ -105,6 +117,7 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onClo
     setWizardStep(null)
     setShelf('active')
     setKind(draft.kind)
+    setCreated(draft.name.trim())
   }
 
   return (
@@ -115,6 +128,16 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onClo
           <QuestWizard kind={kind} step={wizardStep} onStep={setWizardStep} language={language} labels={labels} onCreate={create} />
         ) : (
           <>
+            {created !== null && (
+              <p className="quest-created" role="status" key={created}>
+                <span className="button-flourish" aria-hidden="true">✦</span>
+                <span>
+                  <strong className="quest-created__title">{labels.questCreated}</strong>
+                  <span className="quest-created__name" lang={language}>{created}</span>
+                </span>
+                <span className="button-flourish" aria-hidden="true">✦</span>
+              </p>
+            )}
             <QuestTabs
               name="quest-shelf"
               label={labels.questsShown}

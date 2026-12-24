@@ -3,16 +3,22 @@ import { pulse } from './cardPulse'
 import { QuestCard } from './QuestCard'
 import {
   FREQUENCIES,
+  LOCKED_QUEST_STATS,
+  MAX_COUNT,
   MAX_QUEST_STATS,
-  MAX_STEPS,
-  MIN_STEPS,
-  SUGGESTED_STEPS,
+  MIN_COUNT,
+  MIN_FEW_WEEKDAYS,
+  SUGGESTED_COUNT,
+  UNIT_OF,
+  WEEKDAYS,
   questReward,
+  stepsOf,
   type Frequency,
   type QuestDraft,
   type QuestKind,
+  type Weekday,
 } from './progress'
-import { WIZARD_STEPS, questNotes, type WizardStep } from './questSteps'
+import { WIZARD_STEPS, questNotes, type NoteLabels, type WizardStep } from './questSteps'
 import { StatEmblem } from './StatEmblem'
 import { STATS, type StatId } from './stats'
 
@@ -32,11 +38,19 @@ export type WizardLabels = Record<
   | 'once'
   | 'repeated'
   | 'howOften'
-  | 'stepsTotal'
+  | 'daysTotal'
+  | 'weeksTotal'
+  | 'monthsTotal'
+  | 'whichWeekdays'
+  | 'whichWeekday'
+  | 'fewWeekdaysHint'
+  | 'whichMonthDay'
+  | 'remindAt'
   | 'fewerSteps'
   | 'moreSteps'
   | 'wizardStatsQuestion'
   | 'wizardStatsHint'
+  | 'lockedStatsHint'
   | 'wizardSummary'
   | 'statsRaised'
   | 'wizardNext'
@@ -44,12 +58,61 @@ export type WizardLabels = Record<
   | 'reward'
   | 'gold'
   | 'questDone'
-  | Frequency
-  | StatId,
+  | keyof NoteLabels,
   string
 >
 
 const STEPS = WIZARD_STEPS
+
+/** Today's day of the week and of the month: the first guess for a weekly or monthly quest. */
+function today() {
+  const now = new Date()
+  return { weekday: (((now.getDay() + 6) % 7) + 1) as Weekday, monthDay: now.getDate() }
+}
+
+type CounterProps = {
+  value: number
+  min: number
+  max: number
+  labelledBy: string
+  labels: Pick<WizardLabels, 'fewerSteps' | 'moreSteps'>
+  onChange: (value: number) => void
+}
+
+/** A number on a card like an attribute card, with − and + at its sides; it may also be typed. */
+function Counter({ value, min, max, labelledBy, labels, onChange }: CounterProps) {
+  /** The number the player types, kept as text while it is being typed. */
+  const [typing, setTyping] = useState<string | null>(null)
+  const set = (next: number) => onChange(Math.min(max, Math.max(min, next)))
+  return (
+    <div className="stat-card quest-steps">
+      <button type="button" className="stat-step" aria-label={labels.fewerSteps} disabled={value <= min} onClick={() => set(value - 1)}>
+        <span className="stat-step__symbol" aria-hidden="true">−</span>
+      </button>
+      <input
+        className="quest-steps__value"
+        type="number"
+        inputMode="numeric"
+        min={min}
+        max={max}
+        value={typing ?? String(value)}
+        aria-labelledby={labelledBy}
+        onChange={(event) => {
+          setTyping(event.target.value)
+          const typed = Number.parseInt(event.target.value, 10)
+          if (typed >= min && typed <= max) onChange(typed)
+        }}
+        onBlur={() => setTyping(null)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.preventDefault()
+        }}
+      />
+      <button type="button" className="stat-step" aria-label={labels.moreSteps} disabled={value >= max} onClick={() => set(value + 1)}>
+        <span className="stat-step__symbol" aria-hidden="true">+</span>
+      </button>
+    </div>
+  )
+}
 
 type QuestWizardProps = {
   /** The kind first chosen: that of the tab the wizard was opened from. */
@@ -72,9 +135,15 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
   const [text, setText] = useState('')
   const [repeated, setRepeated] = useState(false)
   const [frequency, setFrequency] = useState<Frequency>('daily')
-  const [steps, setSteps] = useState(SUGGESTED_STEPS.daily)
-  /** The count the player typed, kept as text while it is being typed. */
-  const [stepsText, setStepsText] = useState(String(SUGGESTED_STEPS.daily))
+  /** How long, in days, weeks or months by the frequency. */
+  const [count, setCount] = useState(SUGGESTED_COUNT.daily)
+  /** The days of a quest done a few times a week; the player picks them. */
+  const [fewDays, setFewDays] = useState<readonly Weekday[]>([])
+  /** The day of a weekly quest and of a monthly one. */
+  const [weekday, setWeekday] = useState<Weekday>(() => today().weekday)
+  const [monthDay, setMonthDay] = useState(() => today().monthDay)
+  /** The time of day, "HH:MM", or none. */
+  const [time, setTime] = useState('')
   const [stats, setStats] = useState<readonly StatId[]>([])
   const questionRef = useRef<HTMLHeadingElement>(null)
   const index = STEPS.indexOf(step)
@@ -89,8 +158,19 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
     questionRef.current?.focus()
   }, [step])
 
-  const draft: QuestDraft = { kind, name, text, frequency: repeated ? frequency : null, steps: repeated ? steps : 1, stats }
-  const canGoOn = step === 'name' ? name.trim().length > 0 : step === 'stats' ? stats.length > 0 : true
+  const weekdays = frequency === 'fewWeekly' ? fewDays : frequency === 'weekly' ? [weekday] : []
+  const draft: QuestDraft = {
+    kind,
+    name,
+    text,
+    frequency: repeated ? frequency : null,
+    steps: repeated ? stepsOf(frequency, count, weekdays) : 1,
+    stats,
+    schedule: repeated ? { weekdays, monthDay: frequency === 'monthly' ? monthDay : null, time } : null,
+  }
+  const tooFewDays = repeated && frequency === 'fewWeekly' && fewDays.length < MIN_FEW_WEEKDAYS
+  const canGoOn =
+    step === 'name' ? name.trim().length > 0 : step === 'stats' ? stats.length > 0 : step === 'repeat' ? !tooFewDays : true
 
   function goOn() {
     if (!canGoOn) return
@@ -98,16 +178,12 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
     else setStep(STEPS[index + 1])
   }
 
-  function setCount(count: number) {
-    const next = Math.min(MAX_STEPS, Math.max(MIN_STEPS, count))
-    setSteps(next)
-    setStepsText(String(next))
-  }
-
   function chooseFrequency(next: Frequency) {
     setFrequency(next)
-    setCount(SUGGESTED_STEPS[next])
+    setCount(SUGGESTED_COUNT[next])
   }
+
+  const countLabel = { days: labels.daysTotal, weeks: labels.weeksTotal, months: labels.monthsTotal }[UNIT_OF[frequency]]
 
   const question = {
     kind: labels.wizardKindQuestion,
@@ -220,33 +296,69 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
                   </label>
                 ))}
               </div>
-              <p className="quest-field__label" id="quest-new-steps">{labels.stepsTotal}</p>
-              <div className="stat-card quest-steps">
-                <button type="button" className="stat-step" aria-label={labels.fewerSteps} disabled={steps <= MIN_STEPS} onClick={() => setCount(steps - 1)}>
-                  <span className="stat-step__symbol" aria-hidden="true">−</span>
-                </button>
+              <p className="quest-field__label" id="quest-new-steps">{countLabel}</p>
+              <Counter
+                value={count}
+                min={MIN_COUNT[frequency]}
+                max={MAX_COUNT[frequency]}
+                labelledBy="quest-new-steps"
+                labels={labels}
+                onChange={setCount}
+              />
+              {(frequency === 'fewWeekly' || frequency === 'weekly') && (
+                <>
+                  <p className="quest-field__label" id="quest-new-days">
+                    {frequency === 'fewWeekly' ? labels.whichWeekdays : labels.whichWeekday}
+                  </p>
+                  <div
+                    className="magic-cards quest-days"
+                    role={frequency === 'weekly' ? 'radiogroup' : 'group'}
+                    aria-labelledby="quest-new-days"
+                    aria-describedby={frequency === 'fewWeekly' ? 'quest-new-days-hint' : undefined}
+                  >
+                    {WEEKDAYS.map((day) => {
+                      const few = frequency === 'fewWeekly'
+                      const checked = few ? fewDays.includes(day) : weekday === day
+                      return (
+                        <label key={day} className="stat-card magic-card quest-day">
+                          <input
+                            type={few ? 'checkbox' : 'radio'}
+                            name="quest-new-day"
+                            checked={checked}
+                            onChange={(event) => {
+                              if (!few) setWeekday(day)
+                              else setFewDays(checked ? fewDays.filter((one) => one !== day) : WEEKDAYS.filter((one) => one === day || fewDays.includes(one)))
+                              if (event.target.parentElement) pulse(event.target.parentElement)
+                            }}
+                          />
+                          <span className="magic-card__name" lang={language}>{labels[`weekday${day}`]}</span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                  {frequency === 'fewWeekly' && tooFewDays && (
+                    <p className="quest-wizard__hint" id="quest-new-days-hint">{labels.fewWeekdaysHint}</p>
+                  )}
+                </>
+              )}
+              {frequency === 'monthly' && (
+                <>
+                  <p className="quest-field__label" id="quest-new-month-day">{labels.whichMonthDay}</p>
+                  <Counter value={monthDay} min={1} max={31} labelledBy="quest-new-month-day" labels={labels} onChange={setMonthDay} />
+                </>
+              )}
+              <label className="quest-field">
+                <span className="quest-field__label">{labels.remindAt}</span>
                 <input
-                  className="quest-steps__value"
-                  type="number"
-                  inputMode="numeric"
-                  min={MIN_STEPS}
-                  max={MAX_STEPS}
-                  value={stepsText}
-                  aria-labelledby="quest-new-steps"
-                  onChange={(event) => {
-                    setStepsText(event.target.value)
-                    const typed = Number.parseInt(event.target.value, 10)
-                    if (typed >= MIN_STEPS && typed <= MAX_STEPS) setSteps(typed)
-                  }}
-                  onBlur={() => setCount(steps)}
+                  className="name-input quest-field__input quest-time"
+                  type="time"
+                  value={time}
+                  onChange={(event) => setTime(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') event.preventDefault()
                   }}
                 />
-                <button type="button" className="stat-step" aria-label={labels.moreSteps} disabled={steps >= MAX_STEPS} onClick={() => setCount(steps + 1)}>
-                  <span className="stat-step__symbol" aria-hidden="true">+</span>
-                </button>
-              </div>
+              </label>
             </>
           )}
         </>
@@ -258,13 +370,18 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
           <div className="magic-cards quest-stats" role="group" aria-labelledby="quest-wizard-question">
             {STATS.map((stat) => {
               const checked = stats.includes(stat)
+              const locked = LOCKED_QUEST_STATS.includes(stat)
               const full = !checked && stats.length >= MAX_QUEST_STATS
               return (
-                <label key={stat} className={`stat-card magic-card quest-stat${full ? ' quest-stat--full' : ''}`}>
+                <label
+                  key={stat}
+                  className={`stat-card magic-card quest-stat${full ? ' quest-stat--full' : ''}${locked ? ' quest-stat--locked' : ''}`}
+                >
                   <input
                     type="checkbox"
                     checked={checked}
-                    disabled={full}
+                    disabled={full || locked}
+                    aria-describedby={locked ? 'quest-locked-stats' : undefined}
                     onChange={(event) => {
                       setStats(checked ? stats.filter((one) => one !== stat) : [...stats, stat])
                       if (event.target.parentElement) pulse(event.target.parentElement)
@@ -276,6 +393,7 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
               )
             })}
           </div>
+          <p className="quest-wizard__hint quest-wizard__hint--small" id="quest-locked-stats">{labels.lockedStatsHint}</p>
         </>
       )}
 

@@ -1,14 +1,30 @@
-import type { Frequency, QuestDraft } from './progress'
+import type { Frequency, QuestDraft, Weekday } from './progress'
 import type { StatId } from './stats'
 
 /** The questions of a new quest, one to a screen. */
 export const WIZARD_STEPS = ['kind', 'name', 'repeat', 'stats', 'summary'] as const
 export type WizardStep = (typeof WIZARD_STEPS)[number]
 
-/** Lines under a quest: how often and how far, and what it trains. */
-export function questNotes(quest: Pick<QuestDraft, 'frequency' | 'steps' | 'stats'>, labels: Record<Frequency | StatId | 'once' | 'statsRaised', string>, stepsDone?: number) {
-  const often = quest.frequency
-    ? `${labels[quest.frequency]} · ${stepsDone === undefined ? '' : `${stepsDone} / `}${quest.steps}`
-    : labels.once
+/** Short names of the days of the week, Monday first. */
+export type WeekdayLabel = `weekday${Weekday}`
+
+export type NoteLabels = Record<Frequency | StatId | WeekdayLabel | 'once' | 'statsRaised' | 'atTime' | 'onMonthDay', string>
+
+/** When the steps of a quest fall, in words: "Every day at 12:00", "Mon, Fri at 18:00", "Every month, on day 20". */
+export function questWhen(quest: Pick<QuestDraft, 'frequency' | 'schedule'>, labels: NoteLabels) {
+  const { frequency, schedule } = quest
+  if (!frequency) return labels.once
+  const days = schedule?.weekdays.map((day) => labels[`weekday${day}`]).join(', ') ?? ''
+  let when: string = labels[frequency]
+  if (frequency === 'fewWeekly' && days) when = days
+  else if (frequency === 'weekly' && days) when = `${labels.weekly}, ${days}`
+  else if (frequency === 'monthly' && schedule?.monthDay) when = `${labels.monthly}, ${labels.onMonthDay.replace('{n}', String(schedule.monthDay))}`
+  return schedule?.time ? `${when} ${labels.atTime} ${schedule.time}` : when
+}
+
+/** Lines under a quest: when and how far, and what it trains. */
+export function questNotes(quest: Pick<QuestDraft, 'frequency' | 'schedule' | 'steps' | 'stats'>, labels: NoteLabels, stepsDone?: number) {
+  const when = questWhen(quest, labels)
+  const often = quest.frequency ? `${when} · ${stepsDone === undefined ? '' : `${stepsDone} / `}${quest.steps}` : when
   return [often, `${labels.statsRaised}: ${quest.stats.map((stat) => labels[stat]).join(', ')}`]
 }
