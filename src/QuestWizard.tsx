@@ -40,6 +40,10 @@ export type WizardLabels = Record<
   | 'firstStepHint'
   | 'firstStepPlaceholder'
   | 'firstStepShown'
+  | 'wizardCriteriaQuestion'
+  | 'criteriaHint'
+  | 'criteriaPlaceholder'
+  | 'criteriaShown'
   | 'wizardRegularStepsQuestion'
   | 'regularStepsHint'
   | 'regularStepsPlaceholder'
@@ -61,6 +65,7 @@ export type WizardLabels = Record<
   | 'wizardStatsQuestion'
   | 'wizardStatsHint'
   | 'wizardSummary'
+  | 'wizardSummaryHint'
   | 'statsRaised'
   | 'wizardNext'
   | 'createQuest'
@@ -143,6 +148,7 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
   const [area, setArea] = useState<QuestArea | null>(null)
   const [name, setName] = useState('')
   const [firstStep, setFirstStep] = useState('')
+  const [criteria, setCriteria] = useState('')
   const [regularSteps, setRegularSteps] = useState('')
   const [repeated, setRepeated] = useState(false)
   const [frequency, setFrequency] = useState<Frequency>('daily')
@@ -175,6 +181,7 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
     area: area ?? AREAS[0],
     name,
     firstStep,
+    criteria,
     regularSteps,
     frequency: repeated ? frequency : null,
     steps: repeated ? stepsOf(frequency, count, weekdays) : 1,
@@ -187,6 +194,8 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
       ? area !== null
       : step === 'name'
         ? name.trim().length > 0
+        : step === 'criteria'
+          ? criteria.trim().length > 0
         : step === 'stats'
           ? stats.length > 0
           : step === 'repeat'
@@ -211,6 +220,7 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
     area: labels.wizardAreaQuestion,
     name: labels.wizardNameQuestion,
     firstStep: labels.wizardFirstStepQuestion,
+    criteria: labels.wizardCriteriaQuestion,
     regularSteps: labels.wizardRegularStepsQuestion,
     repeat: labels.wizardRepeatQuestion,
     stats: labels.wizardStatsQuestion,
@@ -305,6 +315,22 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
             aria-labelledby="quest-wizard-question"
             aria-describedby="quest-new-first-step-hint"
             onChange={(event) => setFirstStep(event.target.value)}
+          />
+        </>
+      )}
+
+      {step === 'criteria' && (
+        <>
+          <p className="quest-wizard__hint" id="quest-new-criteria-hint">{labels.criteriaHint}</p>
+          <textarea
+            className="name-input quest-field__input quest-field__text"
+            value={criteria}
+            maxLength={200}
+            rows={3}
+            placeholder={labels.criteriaPlaceholder}
+            aria-labelledby="quest-wizard-question"
+            aria-describedby="quest-new-criteria-hint"
+            onChange={(event) => setCriteria(event.target.value)}
           />
         </>
       )}
@@ -458,8 +484,9 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
         </>
       )}
 
+      {step === 'summary' && <p className="quest-wizard__hint">{labels.wizardSummaryHint}</p>}
       {step === 'summary' && (
-        <ul className="quest-list">
+        <ul className="quest-list quest-preview">
           <QuestCard
             name={name.trim()}
             text={questPlan(draft, labels)}

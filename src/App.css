@@ -2076,6 +2076,18 @@
   outline-offset: 2px;
 }
 
+/* The quest as it will stand in the Quest Log, waiting to be confirmed. */
+.quest-preview {
+  animation: quest-preview 450ms ease-out;
+}
+
+@keyframes quest-preview {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
 .quest-list {
   display: grid;
   gap: 8px;
@@ -3462,6 +3474,7 @@
   .home-gold,
   .home-gold strong,
   .quest-created,
+  .quest-preview,
   .quest-tab__badge,
   .auth-card--body,
   .body-panel,

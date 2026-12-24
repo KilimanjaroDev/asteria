@@ -2,7 +2,7 @@ import type { Frequency, QuestArea, QuestDraft, Weekday } from './progress'
 import type { StatId } from './stats'
 
 /** The questions of a new quest, one to a screen. */
-export const WIZARD_STEPS = ['kind', 'area', 'name', 'firstStep', 'regularSteps', 'repeat', 'stats', 'summary'] as const
+export const WIZARD_STEPS = ['kind', 'area', 'name', 'firstStep', 'criteria', 'regularSteps', 'repeat', 'stats', 'summary'] as const
 export type WizardStep = (typeof WIZARD_STEPS)[number]
 
 /** Short names of the days of the week, Monday first. */
@@ -25,9 +25,13 @@ export function questWhen(quest: Pick<QuestDraft, 'frequency' | 'schedule'>, lab
   return schedule?.time ? `${when} ${labels.atTime} ${schedule.time}` : when
 }
 
-/** The way to the goal under the name of a quest: its first step and the regular ones, those the player has named. */
-export function questPlan(quest: Pick<QuestDraft, 'firstStep' | 'regularSteps'>, labels: Record<'firstStepShown' | 'regularStepsShown', string>) {
+/** The goal and the way to it under the name of a quest: when it is reached, its first step and the regular ones. */
+export function questPlan(
+  quest: Pick<QuestDraft, 'firstStep' | 'criteria' | 'regularSteps'>,
+  labels: Record<'firstStepShown' | 'criteriaShown' | 'regularStepsShown', string>,
+) {
   const lines: [string, string][] = [
+    [labels.criteriaShown, quest.criteria.trim()],
     [labels.firstStepShown, quest.firstStep.trim()],
     [labels.regularStepsShown, quest.regularSteps.trim()],
   ]
