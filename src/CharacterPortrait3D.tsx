@@ -4,7 +4,7 @@ import type { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import { muscleRelief, type BodyAppearance, type BodySliderId } from './bodyShape'
 import { createEveningScene, loadArch } from './eveningScene'
 import { CELLS_RATIO, loadStoneCells, type StoneCells } from './stoneCells'
-import { loadStoneWardrobe, type StoneWardrobe, type WardrobePlace } from './stoneWardrobe'
+import { loadStoneWardrobe, type InventoryView, type StoneWardrobe, type WardrobePlace } from './stoneWardrobe'
 import { createShaper } from './shapedMesh'
 import { createLegLength } from './legLength'
 import { createLegPress } from './legPress'
@@ -53,8 +53,8 @@ type CharacterPortrait3DProps = {
   resting?: boolean
   /** The Inventory is open: the stone wardrobe stands over the main screen. */
   wardrobeOpen?: boolean
-  /** The Inventory shows its second window, with the things that are not worn. */
-  storageOpen?: boolean
+  /** The window of the Inventory in the view: what is worn, the things that are not worn, or the shop. */
+  inventoryView?: InventoryView
   /** Something waits in the Quest Log: its stone cell glows behind the scroll. */
   questNews?: boolean
   /** The figure is not drawn, only the scene round it (while the Quest Log is open). */
@@ -374,7 +374,7 @@ export function CharacterPortrait3D({
   focus,
   resting = false,
   wardrobeOpen = false,
-  storageOpen = false,
+  inventoryView = 'wardrobe',
   questNews = false,
   figureHidden = false,
   worn = NO_GARMENTS,
@@ -399,7 +399,7 @@ export function CharacterPortrait3D({
   const focusRef = useRef(focus)
   const restingRef = useRef(resting)
   const wardrobeOpenRef = useRef(wardrobeOpen)
-  const storageOpenRef = useRef(storageOpen)
+  const inventoryViewRef = useRef(inventoryView)
   const questNewsRef = useRef(questNews)
   const figureHiddenRef = useRef(figureHidden)
   const wornRef = useRef(worn)
@@ -433,11 +433,11 @@ export function CharacterPortrait3D({
     focusRef.current = focus
     restingRef.current = resting
     wardrobeOpenRef.current = wardrobeOpen
-    storageOpenRef.current = storageOpen
+    inventoryViewRef.current = inventoryView
     questNewsRef.current = questNews
     figureHiddenRef.current = figureHidden
     redrawRef.current?.()
-  }, [closeUp, stepBack, turnable, faceEditing, focus, resting, wardrobeOpen, storageOpen, questNews, figureHidden])
+  }, [closeUp, stepBack, turnable, faceEditing, focus, resting, wardrobeOpen, inventoryView, questNews, figureHidden])
 
   useEffect(() => {
     const host = hostRef.current
@@ -1058,7 +1058,7 @@ export function CharacterPortrait3D({
 
         evening?.update(deltaSeconds, camera, closeUpProgress)
         cells?.update(deltaSeconds, restingRef.current, questNewsRef.current)
-        wardrobe?.update(deltaSeconds, wardrobeOpenRef.current, storageOpenRef.current)
+        wardrobe?.update(deltaSeconds, wardrobeOpenRef.current, inventoryViewRef.current)
         mixer.update(deltaSeconds)
         stance?.update(deltaSeconds)
       }
@@ -1195,7 +1195,7 @@ export function CharacterPortrait3D({
         // With reduced motion the cells and the wardrobe are there at once.
         if (prefersReducedMotion) {
           cells?.update(Infinity, restingRef.current, questNewsRef.current, true)
-          wardrobe?.update(Infinity, wardrobeOpenRef.current, storageOpenRef.current)
+          wardrobe?.update(Infinity, wardrobeOpenRef.current, inventoryViewRef.current)
         }
         cells?.draw(renderer, container.clientWidth)
         askForWardrobe()
@@ -1254,7 +1254,7 @@ export function CharacterPortrait3D({
         const deltaSeconds = isUsual ? frameSeconds : passed
         // The main screen wakes as soon as the wardrobe is gone, or the figure is touched.
         if (backdropKept && wardrobe?.isInView && restingRef.current && dragPointer === undefined) {
-          wardrobe.update(deltaSeconds, wardrobeOpenRef.current, storageOpenRef.current)
+          wardrobe.update(deltaSeconds, wardrobeOpenRef.current, inventoryViewRef.current)
           if (wardrobe.isInView) {
             wardrobe.draw(renderer, container.clientWidth, container.clientHeight, 'kept')
             placeNiches()

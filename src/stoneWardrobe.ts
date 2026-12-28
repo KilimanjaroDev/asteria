@@ -9,6 +9,7 @@ import { CELLS_PAINT } from './stoneCells'
 import { createMosaicGlass, SEEN_CELLS } from './mosaicGlass'
 import { createStainedGlass } from './stainedGlass'
 import { GARMENT_IDS, type GarmentId } from './clothes'
+import { createShop } from './shop'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { keepOnCardOnly, type Warmable } from './warmUp'
 
@@ -94,10 +95,12 @@ void main() {
 type Three = typeof ThreeModule
 type Box = { x: number; y: number; width: number; height: number }
 
-/** The two windows of the Inventory: what the figure wears, and the things that are not worn. */
-type View = 'wardrobe' | 'storage'
+/** The windows of the Inventory, side by side from left to right: what the figure wears, the things that are not worn, and the shop. */
+export type InventoryView = 'wardrobe' | 'storage' | 'shop'
+type View = InventoryView
+const VIEWS = ['wardrobe', 'storage', 'shop'] as const satisfies readonly View[]
 /** What the page can lay an element over; `cell-0` is the first cell of the second window. */
-export type WardrobePlace = GarmentId | `cell-${number}` | 'window-left' | 'window-right' | 'window-back'
+export type WardrobePlace = GarmentId | `cell-${number}` | 'window-left' | 'window-right' | 'window-back' | 'window-shop' | 'window-shop-back'
 
 function cellBox(index: number): Box {
   const row = Math.min(Math.floor(index / CELL_COLUMNS.length), CELL_ROWS - 1)
@@ -109,7 +112,8 @@ function boxOf(place: WardrobePlace): Box {
     const [x, y] = WINDOWS[place === 'window-left' ? 'left' : 'right']
     return { x, y, width: WINDOW_SIZE, height: WINDOW_SIZE }
   }
-  if (place === 'window-back') return { x: ARCH_WINDOWS.left[0], y: ARCH_WINDOWS.left[1], width: ARCH_WINDOW_SIZE, height: ARCH_WINDOW_SIZE }
+  if (place === 'window-back' || place === 'window-shop-back') return { x: ARCH_WINDOWS.left[0], y: ARCH_WINDOWS.left[1], width: ARCH_WINDOW_SIZE, height: ARCH_WINDOW_SIZE }
+  if (place === 'window-shop') return { x: ARCH_WINDOWS.right[0], y: ARCH_WINDOWS.right[1], width: ARCH_WINDOW_SIZE, height: ARCH_WINDOW_SIZE }
   if (place === 'shirt' || place === 'trousers') return NICHES[place]
   return cellBox(Number(place.slice('cell-'.length)))
 }
@@ -120,13 +124,14 @@ function boxOf(place: WardrobePlace): Box {
  * is drawn after the evening scene, with its own camera.
  *
  * A second window, for the things that are not worn, stands to the right of it: the same lower part, with
- * even cells, under one great Gothic arch with a rose window.
+ * even cells, under one great Gothic arch with a rose window. A third one, the shop, stands to the right of
+ * that: the same lower part and arch, with a table instead of the cells and the merchant behind it.
  */
 export type StoneWardrobe = Warmable & {
   /** Some of it is in the view. */
   readonly isInView: boolean
-  /** Moves the wardrobe up into the view (`shown`) or back down out of it, and the view to the second window (`storage`) or back. */
-  update: (deltaSeconds: number, shown: boolean, storage: boolean) => void
+  /** Moves the wardrobe up into the view (`shown`) or back down out of it, and the view sideways to one of its windows. */
+  update: (deltaSeconds: number, shown: boolean, view: InventoryView) => void
   /** Draws the wardrobe over the finished frame, or over the kept picture of it (see Backdrop). */
   draw: (renderer: ThreeModule.WebGLRenderer, width: number, height: number, backdrop: Backdrop) => void
   /** Hangs the picture of a garment in its niche, and a copy for the second window. */
@@ -149,6 +154,8 @@ const WARDROBE_URL = '/models/scene/wardrobe.glb'
 /** The size of the model in metres, with a little air at the sides and over the peak. */
 const MODEL_WIDTH = 1.45
 const MODEL_HEIGHT = 2.95
+/** Metres over the floor where the cornice of the second window begins, under the cells' top shelf. */
+const CORNICE_FOOT = 1.445
 /** Middle of the height of the second window, from its foot to the peak of its arch. */
 const STORAGE_MIDDLE = 1.34
 /** Depth of the plane these are measured in: the front of the cornice. */
@@ -170,6 +177,21 @@ const RISE_SECONDS = 0.9
 const SINK_SECONDS = 0.65
 /** Seconds the view takes from one window to the other. */
 const SLIDE_SECONDS = 0.7
+
+/** A copy of a shape with only the triangles that lie wholly above a height. */
+function onlyAbove(geometry: ThreeModule.BufferGeometry, height: number): ThreeModule.BufferGeometry {
+  const position = geometry.attributes.position
+  const index = geometry.index
+  const corner = (k: number) => (index ? index.getX(k) : k)
+  const kept: number[] = []
+  const count = index ? index.count : position.count
+  for (let k = 0; k < count; k += 3) {
+    if ([0, 1, 2].every((j) => position.getY(corner(k + j)) >= height)) kept.push(corner(k), corner(k + 1), corner(k + 2))
+  }
+  const part = geometry.clone()
+  part.setIndex(kept)
+  return part
+}
 
 export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer: 'woman' | 'man'): Promise<StoneWardrobe> {
   const { scene: model } = await loader.loadAsync(WARDROBE_URL)
@@ -194,13 +216,29 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
   })
 
   /** What only one of the two windows shows. */
-  const views: Record<View, ThreeModule.Group> = { wardrobe: new THREE.Group(), storage: new THREE.Group() }
+  const views: Record<View, ThreeModule.Group> = { wardrobe: new THREE.Group(), storage: new THREE.Group(), shop: new THREE.Group() }
   const ivies = [createIvy(THREE, scene, model, 'wardrobe'), createIvy(THREE, views.wardrobe, model, 'wardrobeOwn')]
   for (const [view, name] of [['wardrobe', 'WardrobeNiches'], ['storage', 'StorageCells'], ['storage', 'StorageArch']] as const) {
     const stones = model.getObjectByName(name)
     if (stones) views[view].add(stones)
     scene.add(views[view])
   }
+  scene.add(views.shop)
+  // The shop stands under the same arch: a copy that shares its shape and paint.
+  const arch = views.storage.getObjectByName('StorageArch')
+  if (arch) views.shop.add(arch.clone())
+  // The middle of the cornice is the top of the cells: the shop keeps only that.
+  views.storage.getObjectByName('StorageCells')?.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return
+    const cornice = new THREE.Mesh(onlyAbove(object.geometry, CORNICE_FOOT), object.material)
+    object.updateWorldMatrix(true, false)
+    cornice.applyMatrix4(object.matrixWorld)
+    cornice.castShadow = true
+    cornice.receiveShadow = true
+    disposables.push(cornice.geometry)
+    views.shop.add(cornice)
+  })
+  const shop = createShop(THREE, views.shop)
   // The furniture has no back: behind the shelves of both windows is stained glass.
   const [mosaic, storageMosaic] = await Promise.all([
     createMosaicGlass(THREE, views.wardrobe, 'wardrobe', GARMENT_IDS.map((id) => NICHES[id])),
@@ -213,8 +251,11 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
   const flareToStorage = glass.add(views.wardrobe, 'arrowRight', 'sapphire', WINDOWS.right, { isButton: true })
   const flareToWardrobe = glass.add(views.storage, 'arrowLeft', 'ruby', ARCH_WINDOWS.left, { isButton: true, scale: 1.18 })
   glass.add(views.storage, 'rose', 'emerald', ARCH_WINDOWS.rose)
-  glass.add(views.storage, 'largeTrefoil', 'sapphire', ARCH_WINDOWS.right)
-  disposables.push(...ivies, mosaic, storageMosaic, glass)
+  glass.add(views.storage, 'largeTrefoil', 'sapphire', ARCH_WINDOWS.right, { isButton: true })
+  glass.add(views.shop, 'arrowLeft', 'ruby', ARCH_WINDOWS.left, { isButton: true, scale: 1.18 })
+  glass.add(views.shop, 'rose', 'emerald', ARCH_WINDOWS.rose)
+  glass.add(views.shop, 'largeTrefoil', 'sapphire', ARCH_WINDOWS.right)
+  disposables.push(...ivies, mosaic, storageMosaic, glass, shop)
 
   // The light of the cells (see stoneCells.ts), so that the stone is the same.
   const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.6)
@@ -242,7 +283,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
     const metre = Math.min(width / MODEL_WIDTH, height / MODEL_HEIGHT)
     const across = width / (metre * Math.min(width / MODEL_WIDTH / metre, STRETCH))
     const up = height / (metre * Math.min(height / MODEL_HEIGHT / metre, STRETCH))
-    const floor = view === 'storage' ? up / 2 - STORAGE_MIDDLE : 0
+    const floor = view === 'wardrobe' ? 0 : up / 2 - STORAGE_MIDDLE
     const near = 1
     const share = near / CAMERA_DISTANCE
     camera.projectionMatrix.makePerspective(
@@ -299,13 +340,13 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
   let sunk = 1
   /** The present move up or down: where it began, and how much of its time has passed. */
   let move = { up: false, from: 1, passed: 1 }
-  /** Where the view is: at the first window (0) or at the second (1). */
+  /** Where the view is: at the first window (0), at the second (1) or at the shop (2), or between them. */
   let slid = 0
   let drawn: View | undefined
   // Only leaves stir here, too little to miss it in their shadows, so a shadow is worked out only when the
   // things in the niches change. Each window keeps its own, or both would be made in every frame of a slide.
-  const shadowMaps: Record<View, ThreeModule.DirectionalLightShadow['map']> = { wardrobe: null, storage: null }
-  const staleShadows = new Set<View>(['wardrobe', 'storage'])
+  const shadowMaps: Record<View, ThreeModule.DirectionalLightShadow['map']> = { wardrobe: null, storage: null, shop: null }
+  const staleShadows = new Set<View>(VIEWS)
   const refreshShadows = () => {
     staleShadows.add('wardrobe').add('storage')
   }
@@ -381,7 +422,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
   }
 
   function drawView(renderer: ThreeModule.WebGLRenderer, view: View, x: number, y: number, width: number, height: number) {
-    for (const name of ['wardrobe', 'storage'] as const) views[name].visible = name === view
+    for (const name of VIEWS) views[name].visible = name === view
     if (drawn && drawn !== view) {
       shadowMaps[drawn] = keyLight.shadow.map
       keyLight.shadow.map = shadowMaps[view]
@@ -403,7 +444,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
         renderer.setViewport(0, 0, size.x, size.y)
       }
       return [
-        ...(['storage', 'wardrobe'] as const).map((view) => inOnePixel(() => drawView(renderer, view, 0, 0, 1, 1))),
+        ...(['shop', 'storage', 'wardrobe'] as const).map((view) => inOnePixel(() => drawView(renderer, view, 0, 0, 1, 1))),
         inOnePixel(() => {
           renderer.render(shadeScene, shadeCamera)
           renderer.render(pictureScene, shadeCamera)
@@ -413,7 +454,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
     get isInView() {
       return sunk < 1
     },
-    update(deltaSeconds, shown, storage) {
+    update(deltaSeconds, shown, view) {
       for (const [id, thing] of hung) {
         const goal = thing.isOn ? 1 : 0
         if (thing.lit === goal) continue
@@ -428,13 +469,15 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
         ? move.from * (1 - move.passed) ** 3
         : move.from + (1 - move.from) * THREE.MathUtils.smoothstep(move.passed, 0, 1)
       const slide = deltaSeconds / SLIDE_SECONDS
-      slid = sunk === 1 ? 0 : THREE.MathUtils.clamp(slid + (storage ? slide : -slide), 0, 1)
+      const goal = VIEWS.indexOf(view)
+      slid = sunk === 1 ? 0 : slid < goal ? Math.min(slid + slide, goal) : Math.max(slid - slide, goal)
       // With reduced motion the wardrobe is there at once, after endless seconds, and leaves and light stand still.
       if (sunk === 1 || !Number.isFinite(deltaSeconds)) return
       for (const ivy of ivies) ivy.update(deltaSeconds)
       storageMosaic.update(deltaSeconds)
       mosaic.update(deltaSeconds)
       glass.update(deltaSeconds)
+      shop.update(deltaSeconds)
       flicker.value += deltaSeconds
     },
     draw(renderer, width, height, backdrop) {
@@ -450,9 +493,12 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
         renderer.render(shadeScene, shadeCamera)
       }
       renderer.clearDepth()
-      const aside = THREE.MathUtils.smootherstep(slid, 0, 1) * width
-      if (slid < 1) drawView(renderer, 'wardrobe', -aside, -below, width, height)
-      if (slid > 0) drawView(renderer, 'storage', width - aside, -below, width, height)
+      // Each slide from one window to the next eases in and out.
+      const whole = Math.floor(slid)
+      const at = whole + THREE.MathUtils.smootherstep(slid - whole, 0, 1)
+      VIEWS.forEach((view, index) => {
+        if (Math.abs(index - at) < 1) drawView(renderer, view, Math.round((index - at) * width), -below, width, height)
+      })
       renderer.setViewport(0, 0, width, height)
       renderer.autoClear = true
     },
@@ -526,7 +572,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       refreshShadows()
     },
     placeAt(place, width, height) {
-      fit(place.startsWith('cell-') || place === 'window-back' ? 'storage' : 'wardrobe', width, height)
+      fit(place.startsWith('cell-') || place.startsWith('window-shop') || place === 'window-back' ? 'storage' : 'wardrobe', width, height)
       camera.updateMatrixWorld()
       const niche = boxOf(place)
       const corner = (x: number, y: number) => {

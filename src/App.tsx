@@ -14,6 +14,7 @@ import { BackButton } from './BackButton'
 import { BodyPanel } from './BodyPanel'
 import { pulse } from './cardPulse'
 import { GARMENTS, type GarmentId } from './clothes'
+import type { InventoryView } from './stoneWardrobe'
 import { ColorRow } from './ColorRow'
 import { FacePanel } from './FacePanel'
 import { FaceScan } from './FaceScan'
@@ -213,6 +214,7 @@ const translations = {
     turnOff: 'turn off',
     inventoryTab: 'Inventory',
     storage: 'Things that are not worn',
+    shop: 'Shop',
     shirt: 'Linen shirt',
     trousers: 'Trousers',
     playerTab: 'Player',
@@ -488,6 +490,7 @@ const translations = {
     turnOff: 'вимкнути',
     inventoryTab: 'Інвентар',
     storage: 'Речі, які не вдягнені',
+    shop: 'Крамниця',
     shirt: 'Полотняна сорочка',
     trousers: 'Штани',
     playerTab: 'Герой',
@@ -685,8 +688,9 @@ function App() {
   const [questNews, setQuestNews] = useState(true)
   /** The Inventory: the stone wardrobe over the main screen. */
   const [showInventory, setShowInventory] = useState(false)
-  /** The second window of the Inventory, with the things that are not worn. */
-  const [showStorage, setShowStorage] = useState(false)
+  /** The window of the Inventory in the view: what is worn, the things that are not worn, or the shop. */
+  const [inventoryView, setInventoryView] = useState<InventoryView>('wardrobe')
+  const showStorage = inventoryView === 'storage'
   /** The clothes that are on. Every garment but the underwear is put on and taken off in the Inventory. */
   const [worn, setWorn] = useState<readonly GarmentId[]>([])
   const nichesRef = useRef<HTMLDivElement>(null)
@@ -740,11 +744,11 @@ function App() {
     for (const { current } of [musicRef, homeMusicRef]) if (current && isMusicOn && music > 0) setMusicStrength(current, strengthOf(music, true))
   }
 
-  /** Every move of the Inventory, up, down or to its other window, sounds like sliding stone. */
-  function moveInventory(view: 'closed' | 'wardrobe' | 'storage') {
+  /** Every move of the Inventory, up, down or to another of its windows, sounds like sliding stone. */
+  function moveInventory(view: 'closed' | InventoryView) {
     void stoneSound.play()
     setShowInventory(view !== 'closed')
-    setShowStorage(view === 'storage')
+    setInventoryView(view === 'closed' ? 'wardrobe' : view)
   }
 
   /** Puts a garment on, or takes it off. */
@@ -1092,7 +1096,7 @@ function App() {
                   focus={showHomeScreen ? undefined : bodyPart}
                   resting={showHomeScreen && !showSection}
                   wardrobeOpen={showInventory}
-                  storageOpen={showInventory && showStorage}
+                  inventoryView={showInventory ? inventoryView : 'wardrobe'}
                   questNews={questNews}
                   figureHidden={showQuestScreen}
                   worn={worn}
@@ -1105,16 +1109,33 @@ function App() {
               </div>
 
               {showInventory && (
-                <div ref={nichesRef} className="inventory" role="dialog" aria-modal="true" aria-label={showStorage ? text.storage : text.inventoryTab}>
+                <div ref={nichesRef} className="inventory" role="dialog" aria-modal="true" aria-label={inventoryView === 'shop' ? text.shop : showStorage ? text.storage : text.inventoryTab}>
                   {/* The coloured windows in the gables: the red arrow leads back, the blue one on. */}
-                  {showStorage ? (
+                  {inventoryView === 'shop' ? (
                     <button
                       type="button"
                       className="window-button window-button--back"
-                      data-place="window-back"
+                      data-place="window-shop-back"
                       aria-label={text.back}
-                      onClick={() => moveInventory('wardrobe')}
+                      onClick={() => moveInventory('storage')}
                     />
+                  ) : showStorage ? (
+                    <>
+                      <button
+                        type="button"
+                        className="window-button window-button--back"
+                        data-place="window-back"
+                        aria-label={text.back}
+                        onClick={() => moveInventory('wardrobe')}
+                      />
+                      <button
+                        type="button"
+                        className="window-button window-button--on"
+                        data-place="window-shop"
+                        aria-label={text.shop}
+                        onClick={() => moveInventory('shop')}
+                      />
+                    </>
                   ) : (
                     <>
                       <button
@@ -1134,7 +1155,7 @@ function App() {
                     </>
                   )}
                   {/* Things are put on from the second window and taken off in the first; an empty niche is no button. */}
-                  {GARMENTS[selectedGender].filter((garment) => worn.includes(garment) !== showStorage).map((garment, index) => (
+                  {inventoryView !== 'shop' && GARMENTS[selectedGender].filter((garment) => worn.includes(garment) !== showStorage).map((garment, index) => (
                     <button
                       key={`${garment}-${showStorage}`}
                       type="button"
