@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 960" width="1000" height="960">
+  <!-- The boots of the Inventory, drawn like the shirt and the trousers: flat colours, soft patches of shade, a dark outline. -->
+  <defs>
+    <path id="shaftA" d="M112 122 C170 146 330 146 392 118 C392 250 386 330 372 420 C366 480 380 510 366 548 C378 580 362 612 368 650 L196 654 C176 620 196 590 178 560 C186 520 160 490 150 440 C130 330 114 240 112 122Z"/>
+    <path id="vampA" d="M196 640 C230 622 240 566 276 562 C312 566 326 620 368 636 C366 700 400 750 404 810 C406 860 370 884 292 886 C208 886 166 862 166 812 C168 752 200 700 196 640Z"/>
+    <path id="shaftB" d="M508 92 C570 122 740 126 812 100 C810 240 796 330 780 410 C772 468 786 500 770 536 C776 570 770 590 776 616 L650 720 L536 690 C522 620 544 590 528 552 C540 510 518 480 516 430 C508 320 506 220 508 92Z"/>
+    <path id="vampB" d="M536 640 C560 690 620 700 664 650 C700 612 726 566 768 560 C776 640 830 690 888 728 C940 758 968 790 964 836 C900 872 800 872 744 836 C704 806 690 782 640 780 L542 780 C528 740 530 690 536 640Z"/>
+    <clipPath id="cShaftA"><use href="#shaftA"/></clipPath><clipPath id="cVampA"><use href="#vampA"/></clipPath>
+    <clipPath id="cShaftB"><use href="#shaftB"/></clipPath><clipPath id="cVampB"><use href="#vampB"/></clipPath>
+  </defs>
+  <g stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <!-- the boot seen from the front -->
+    <path d="M112 122 C120 88 380 84 392 118 C330 146 170 146 112 122Z" fill="#3a2014" stroke="#1f120b" stroke-width="8"/>
+    <use href="#shaftA" fill="#71402a"/>
+    <g clip-path="url(#cShaftA)">
+      <path d="M90 100 H410 V302 C330 326 190 326 90 302Z" fill="#573022"/>
+      <path d="M340 100 C340 300 330 480 316 660 H420 V100Z" fill="#3f2216" opacity=".55"/>
+      <path d="M150 130 C160 260 176 380 206 470 C190 380 186 260 188 140Z" fill="#9a6344" opacity=".55"/>
+      <path d="M150 452 C230 486 310 476 392 432 C330 500 230 508 160 486Z M170 560 C240 590 310 580 380 546 C330 606 240 612 184 590Z" fill="#3f2216" opacity=".7"/>
+      <path d="M176 520 C240 540 300 536 350 512" stroke="#9a6344" stroke-width="9" opacity=".6"/>
+    </g>
+    <path d="M160 800 C146 860 152 922 290 926 C424 922 428 860 410 800Z" fill="#a87650" stroke="#1f120b" stroke-width="7"/>
+    <use href="#vampA" fill="#80492f" stroke="#1f120b" stroke-width="6"/>
+    <g clip-path="url(#cVampA)">
+      <path d="M340 600 C350 720 372 790 330 890 H430 V600Z" fill="#4a2919" opacity=".6"/>
+      <path d="M236 700 C216 760 206 800 226 850 C262 830 270 740 262 690Z" fill="#b57a54" opacity=".6"/>
+      <path d="M204 742 C260 764 320 762 372 738 M196 778 C260 800 330 798 384 772" stroke="#4a2919" stroke-width="6" opacity=".8"/>
+    </g>
+    <!-- the boot turned to the side -->
+    <path d="M508 92 C520 56 800 58 812 100 C740 126 570 122 508 92Z" fill="#3a2014" stroke="#1f120b" stroke-width="8"/>
+    <use href="#shaftB" fill="#71402a"/>
+    <g clip-path="url(#cShaftB)">
+      <path d="M490 80 H830 V288 C740 314 600 312 490 282Z" fill="#573022"/>
+      <path d="M490 80 H556 C560 280 580 480 590 700 H490Z" fill="#3f2216" opacity=".55"/>
+      <path d="M730 130 C734 260 720 380 700 470 C738 380 766 260 768 130Z" fill="#9a6344" opacity=".55"/>
+      <path d="M516 446 C600 486 700 474 792 424 C730 498 610 508 520 482Z M528 562 C610 596 700 582 784 536 C730 606 620 622 534 592Z" fill="#3f2216" opacity=".7"/>
+      <path d="M560 520 C630 540 700 530 756 504" stroke="#9a6344" stroke-width="9" opacity=".6"/>
+    </g>
+    <use href="#vampB" fill="#80492f" stroke="#1f120b" stroke-width="6"/>
+    <g clip-path="url(#cVampB)">
+      <path d="M530 690 C620 760 700 770 760 812 C830 850 900 840 980 812 V900 H520Z" fill="#4a2919" opacity=".6"/>
+      <path d="M752 600 C770 680 830 730 892 762 C860 774 800 750 764 712 C740 684 738 640 752 600Z" fill="#b57a54" opacity=".6"/>
+      <path d="M764 770 C790 744 806 722 812 690 M800 796 C826 770 846 748 852 716" stroke="#4a2919" stroke-width="6" opacity=".8"/>
+    </g>
+    <path d="M536 772 H646 C694 774 712 806 748 828 C806 862 900 862 966 826 C978 846 972 862 960 870 C890 902 790 898 736 866 C700 842 684 812 646 808 H532 C526 796 528 780 536 772Z" fill="#a87650" stroke="#1f120b" stroke-width="7"/>
+    <path d="M536 808 H660 L652 866 C612 874 580 874 546 866Z" fill="#7d5437" stroke="#1f120b" stroke-width="7"/>
+    <path d="M541 828 H656 M543 848 H653" stroke="#3a2014" stroke-width="4"/>
+    <!-- outlines of the shafts -->
+    <path d="M196 640 C176 620 196 590 178 560 C186 520 160 490 150 440 C130 330 114 240 112 122 C170 146 330 146 392 118 C392 250 386 330 372 420 C366 480 380 510 366 548 C378 580 362 612 368 636" stroke="#1f120b" stroke-width="8"/>
+    <path d="M536 640 C522 620 544 590 528 552 C540 510 518 480 516 430 C508 320 506 220 508 92 C570 122 740 126 812 100 C810 240 796 330 780 410 C772 468 786 500 770 536 L768 560" stroke="#1f120b" stroke-width="8"/>
+    <!-- the thread -->
+    <g stroke="#cf9c66" stroke-width="4.5" stroke-dasharray="11 6">
+      <path d="M124 146 C190 166 320 166 382 142 M134 296 C200 316 310 316 376 294"/>
+      <path d="M252 290 C330 290 372 240 352 198 C338 172 306 188 316 212 M252 290 C174 290 132 240 152 198 C166 172 198 188 188 212"/>
+      <path d="M252 270 C258 220 286 214 282 186 M252 270 C246 220 218 214 222 186"/>
+      <path d="M258 340 C320 326 360 350 346 388 C334 414 304 400 316 376 M258 340 C200 326 164 350 176 388 C188 414 218 400 206 376"/>
+      <path d="M212 650 C240 630 250 584 276 580 C304 584 316 628 354 646"/>
+      <path d="M526 118 C590 142 730 146 800 126 M524 278 C600 302 730 304 792 284"/>
+      <path d="M690 282 C770 276 796 226 772 188 C754 166 726 186 740 208 M690 282 C640 270 628 220 646 192 C660 172 684 186 674 206"/>
+      <path d="M690 262 C690 230 712 214 706 180"/>
+      <path d="M612 330 C680 316 756 330 744 372 C732 404 696 388 710 362 M612 330 C622 372 640 402 668 404"/>
+      <path d="M546 664 C580 712 636 716 680 664 C712 628 734 588 760 580"/>
+      <path d="M552 790 H640 C684 792 704 826 742 848 C800 880 890 880 956 850" stroke="#e0b27c"/>
+    </g>
+    <!-- the pull straps -->
+    <g fill="#6a3b28" stroke="#1f120b" stroke-width="7">
+      <path d="M100 124 C96 70 132 66 136 112 L148 300 C142 322 124 322 116 300Z"/>
+      <path d="M404 120 C408 66 372 62 368 108 L360 296 C364 318 382 318 390 296Z"/>
+      <path d="M566 112 C562 50 616 46 616 104 L608 304 C600 336 578 336 570 304Z"/>
+      <path d="M744 74 C744 40 786 42 786 78 L784 112 C770 116 758 116 746 116Z"/>
+    </g>
+    <g stroke="#cf9c66" stroke-width="4" stroke-dasharray="10 6"><path d="M118 104 L132 296 M386 102 L376 292 M580 90 L584 306 M602 90 L596 306"/></g>
+  </g>
+</svg>

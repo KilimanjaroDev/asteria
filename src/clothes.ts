@@ -2,6 +2,7 @@ import type * as ThreeModule from 'three'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { LegPress } from './legPress'
 import { createShaper } from './shapedMesh'
+import { createTuck, type Rim } from './tuck'
 import type { Underwear } from './underwear'
 
 type Three = typeof ThreeModule
@@ -10,7 +11,7 @@ type Three = typeof ThreeModule
  * Clothes are things, not a part of the body: each is a file of its own, put on and taken off in the
  * Inventory. Only the underwear (see underwear.ts) always stays on.
  */
-export const GARMENT_IDS = ['shirt', 'trousers'] as const
+export const GARMENT_IDS = ['shirt', 'trousers', 'boots'] as const
 export type GarmentId = (typeof GARMENT_IDS)[number]
 
 /** The clothes there are for each character so far. */
@@ -81,6 +82,8 @@ type Garment = {
   applyShape: ReturnType<typeof createShaper>
   /** One for each skin vertex that the garment hides. */
   covers: Uint8Array
+  /** Boots only: their upper edge, which holds the trousers. */
+  rim?: Rim
 }
 
 export function createClothes(
@@ -98,6 +101,8 @@ export function createClothes(
   let on: Garment[] = []
   let shape: Record<string, number> | undefined
   let wanted: readonly GarmentId[] = []
+  /** With boots the trousers are worn tucked into them. */
+  const tuck = createTuck()
 
   async function load(id: Cut): Promise<Garment> {
     const { scene: file } = await loader.loadAsync(garmentUrl(wearer, id))
@@ -110,16 +115,17 @@ export function createClothes(
     // The file has a copy of the skeleton; follow the living one instead.
     const bones = mesh.skeleton.bones.map((bone) => model.getObjectByName(bone.name) as ThreeModule.Bone)
     if (bones.some((bone) => !bone)) throw new Error(`${id} does not fit this skeleton`)
-    const { covers: packed, coversCount } = mesh.userData as { covers?: string; coversCount?: number }
+    const { covers: packed, coversCount, ...rimData } = mesh.userData as { covers?: string; coversCount?: number } & Partial<Omit<Rim, 'positions'>>
     if (!packed || coversCount !== covered.count) throw new Error(`${id} was made for another body: export it again`)
     const bits = Uint8Array.from(atob(packed), (letter) => letter.charCodeAt(0))
     const covers = Uint8Array.from({ length: covered.count }, (_, vertex) => (bits[vertex >> 3] >> (vertex & 7)) & 1)
 
     mesh.geometry.setAttribute('restPoint', mesh.geometry.attributes.position.clone())
     // The light is worked out as a change against these, so in the tight folds they must be those of the surface itself.
-    mesh.geometry.computeVertexNormals()
+    // The boots are smooth, and have seams in their picture that would show.
+    if (id !== 'boots') mesh.geometry.computeVertexNormals()
     const names = Object.keys(mesh.morphTargetDictionary ?? {})
-    const shapeCloth = createShaper(THREE, [mesh], [], mesh)
+    const shapeCloth = createShaper(THREE, [mesh], [], mesh, id === 'trousers' ? tuck.follow(mesh.geometry.attributes.position) : undefined)
     const withBelly = (morphs: Record<string, number>) => ({
       ...morphs,
       ...bellyMorphs(names, morphs),
@@ -127,7 +133,7 @@ export function createClothes(
     })
     const applyShape: typeof shapeCloth = Object.assign(
       (morphs: Record<string, number>, sway?: number) => shapeCloth(withBelly(morphs), sway),
-      { prepareSway: (morphs: Record<string, number>) => shapeCloth.prepareSway(withBelly(morphs)) },
+      { prepareSway: (morphs: Record<string, number>) => shapeCloth.prepareSway(withBelly(morphs)), forget: shapeCloth.forget },
     )
     const inverses = mesh.skeleton.boneInverses
     mesh.visible = false
@@ -147,7 +153,9 @@ export function createClothes(
       if (id === 'trousers') legPress?.patch(shader)
     }
     material.customProgramCacheKey = () => `garment-${id}-${Boolean(legPress)}`
-    return { mesh, applyShape, covers }
+    const { rim, rimHeight, legSlope } = rimData
+    const boots = id === 'boots' && rim && rimHeight && legSlope ? { rim, rimHeight, legSlope, positions: () => mesh.geometry.attributes.position.array } : undefined
+    return { mesh, applyShape, covers, rim: boots }
   }
 
   function get(id: Cut) {
@@ -163,11 +171,15 @@ export function createClothes(
   return {
     async wear(ids) {
       wanted = ids
-      const ready = await Promise.all(cutsFor(ids).map(get))
+      // The boots come first: the trousers follow their edge.
+      const cuts = cutsFor(ids).sort((a, b) => Number(b === 'boots') - Number(a === 'boots'))
+      const ready = await Promise.all(cuts.map(get))
       // Something else may have been chosen while these were loading.
       if (wanted !== ids) return
       for (const { mesh } of on) mesh.visible = false
       on = ready
+      tuck.into(on.find(({ rim }) => rim)?.rim)
+      for (const { applyShape } of on) applyShape.forget()
       const marks = covered.array
       marks.fill(0)
       for (const { mesh, applyShape, covers } of on) {

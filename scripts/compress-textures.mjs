@@ -4,7 +4,7 @@
 //
 // Colours become ETC1S (an eighth of the memory). Relief (normal) pictures become UASTC (a quarter), because
 // ETC1S leaves steps on smooth stone and metal. So do the colours of the wardrobe: it stands close, and on its
-// plain niches ETC1S shows as faint pink and green spots.
+// plain niches ETC1S shows as faint pink and green spots. The face of the merchant is as close.
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { encodeToKTX2 } from 'ktx2-encoder'
@@ -51,7 +51,7 @@ function usesOf(gltf) {
   return uses
 }
 
-const CLOSE = /^(wardrobe|archtop)_/
+const CLOSE = /^(wardrobe|archtop|merchant)_/
 const modeOf = (use, name) => MODES[use === 'color' && CLOSE.test(name) ? 'closeColor' : use]
 
 const padded = (bytes, filler) => Buffer.concat([bytes, Buffer.alloc((4 - (bytes.length % 4)) % 4, filler)])

@@ -1,4 +1,5 @@
 import type * as ThreeModule from 'three'
+import boots from '../img/clothes/boots.webp'
 import femaleShirt from '../img/clothes/female-shirt.webp'
 import femaleTrousers from '../img/clothes/female-trousers.webp'
 import maleShirt from '../img/clothes/male-shirt.webp'
@@ -9,7 +10,7 @@ import { CELLS_PAINT } from './stoneCells'
 import { createMosaicGlass, SEEN_CELLS } from './mosaicGlass'
 import { createStainedGlass } from './stainedGlass'
 import { GARMENT_IDS, type GarmentId } from './clothes'
-import { createShop } from './shop'
+import { COUNTER, createShop } from './shop'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { keepOnCardOnly, type Warmable } from './warmUp'
 
@@ -17,11 +18,12 @@ import { keepOnCardOnly, type Warmable } from './warmUp'
 const NICHES: Record<GarmentId, { x: number; y: number; width: number; height: number }> = {
   shirt: { x: 0, y: 1.02, width: 0.34, height: 0.87 },
   trousers: { x: 0.405, y: 0.595, width: 0.26, height: 0.98 },
+  boots: { x: 0, y: 0.273, width: 0.34, height: 0.35 },
 }
 /** The clothes in the Inventory are drawn pictures; on the figure they are cloth. */
 const PICTURES: Record<'woman' | 'man', Record<GarmentId, string>> = {
-  woman: { shirt: femaleShirt, trousers: femaleTrousers },
-  man: { shirt: maleShirt, trousers: maleTrousers },
+  woman: { shirt: femaleShirt, trousers: femaleTrousers, boots },
+  man: { shirt: maleShirt, trousers: maleTrousers, boots },
 }
 /** The cells of the second window, from the top left one on, row by row. */
 const CELL_COLUMNS = [-0.4215, -0.1405, 0.1405, 0.4215] as const
@@ -33,6 +35,9 @@ const WINDOWS = { left: [-0.374, 2.237, -0.045], middle: [0, 2.46, 0.003], right
 /** The windows in the arch over the second window: the left one is the way back. */
 const ARCH_WINDOWS = { left: [-0.31, 1.86, -0.002], rose: [0, 2.235, -0.004], right: [0.31, 1.855, -0.004] } as const
 const ARCH_WINDOW_SIZE = 0.24
+/** The stone ring round the arrow in the arch reaches this far; in the shop, which has no arch, a copy of it stands on the counter. */
+const ARCH_RING = 0.123
+const SHOP_WINDOW = [-0.55, COUNTER + ARCH_RING - 0.008, ARCH_WINDOWS.left[2]] as const
 /** Depth at which a picture hangs: a little inside the ends of the shelves. */
 const PICTURE_DEPTH = -0.13
 /** The part of the width and height that a picture takes: of a niche of the first window, and of a cell. */
@@ -112,9 +117,10 @@ function boxOf(place: WardrobePlace): Box {
     const [x, y] = WINDOWS[place === 'window-left' ? 'left' : 'right']
     return { x, y, width: WINDOW_SIZE, height: WINDOW_SIZE }
   }
-  if (place === 'window-back' || place === 'window-shop-back') return { x: ARCH_WINDOWS.left[0], y: ARCH_WINDOWS.left[1], width: ARCH_WINDOW_SIZE, height: ARCH_WINDOW_SIZE }
+  if (place === 'window-shop-back') return { x: SHOP_WINDOW[0], y: SHOP_WINDOW[1], width: ARCH_WINDOW_SIZE, height: ARCH_WINDOW_SIZE }
+  if (place === 'window-back') return { x: ARCH_WINDOWS.left[0], y: ARCH_WINDOWS.left[1], width: ARCH_WINDOW_SIZE, height: ARCH_WINDOW_SIZE }
   if (place === 'window-shop') return { x: ARCH_WINDOWS.right[0], y: ARCH_WINDOWS.right[1], width: ARCH_WINDOW_SIZE, height: ARCH_WINDOW_SIZE }
-  if (place === 'shirt' || place === 'trousers') return NICHES[place]
+  if (place in NICHES) return NICHES[place as GarmentId]
   return cellBox(Number(place.slice('cell-'.length)))
 }
 
@@ -125,7 +131,7 @@ function boxOf(place: WardrobePlace): Box {
  *
  * A second window, for the things that are not worn, stands to the right of it: the same lower part, with
  * even cells, under one great Gothic arch with a rose window. A third one, the shop, stands to the right of
- * that: the same lower part and arch, with a table instead of the cells and the merchant behind it.
+ * that: the same lower part with the same cells, and instead of the arch the merchant, who stands behind it.
  */
 export type StoneWardrobe = Warmable & {
   /** Some of it is in the view. */
@@ -154,8 +160,6 @@ const WARDROBE_URL = '/models/scene/wardrobe.glb'
 /** The size of the model in metres, with a little air at the sides and over the peak. */
 const MODEL_WIDTH = 1.45
 const MODEL_HEIGHT = 2.95
-/** Metres over the floor where the cornice of the second window begins, under the cells' top shelf. */
-const CORNICE_FOOT = 1.445
 /** Middle of the height of the second window, from its foot to the peak of its arch. */
 const STORAGE_MIDDLE = 1.34
 /** Depth of the plane these are measured in: the front of the cornice. */
@@ -178,15 +182,15 @@ const SINK_SECONDS = 0.65
 /** Seconds the view takes from one window to the other. */
 const SLIDE_SECONDS = 0.7
 
-/** A copy of a shape with only the triangles that lie wholly above a height. */
-function onlyAbove(geometry: ThreeModule.BufferGeometry, height: number): ThreeModule.BufferGeometry {
+/** A copy of a shape with only the triangles that lie wholly within a circle, seen from the front. */
+function onlyWithin(geometry: ThreeModule.BufferGeometry, x: number, y: number, radius: number): ThreeModule.BufferGeometry {
   const position = geometry.attributes.position
   const index = geometry.index
   const corner = (k: number) => (index ? index.getX(k) : k)
   const kept: number[] = []
   const count = index ? index.count : position.count
   for (let k = 0; k < count; k += 3) {
-    if ([0, 1, 2].every((j) => position.getY(corner(k + j)) >= height)) kept.push(corner(k), corner(k + 1), corner(k + 2))
+    if ([0, 1, 2].every((j) => Math.hypot(position.getX(corner(k + j)) - x, position.getY(corner(k + j)) - y) <= radius)) kept.push(corner(k), corner(k + 1), corner(k + 2))
   }
   const part = geometry.clone()
   part.setIndex(kept)
@@ -224,26 +228,28 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
     scene.add(views[view])
   }
   scene.add(views.shop)
-  // The shop stands under the same arch: a copy that shares its shape and paint.
-  const arch = views.storage.getObjectByName('StorageArch')
-  if (arch) views.shop.add(arch.clone())
-  // The middle of the cornice is the top of the cells: the shop keeps only that.
-  views.storage.getObjectByName('StorageCells')?.traverse((object) => {
+  // The shop has the same cells: a copy that shares their shape and paint. Of the arch it has only the ring of the arrow.
+  const cells = views.storage.getObjectByName('StorageCells')
+  if (cells) views.shop.add(cells.clone())
+  views.storage.getObjectByName('StorageArch')?.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return
-    const cornice = new THREE.Mesh(onlyAbove(object.geometry, CORNICE_FOOT), object.material)
-    object.updateWorldMatrix(true, false)
-    cornice.applyMatrix4(object.matrixWorld)
-    cornice.castShadow = true
-    cornice.receiveShadow = true
-    disposables.push(cornice.geometry)
-    views.shop.add(cornice)
+    const [x, y] = ARCH_WINDOWS.left
+    const shape = onlyWithin(object.geometry, x, y, ARCH_RING)
+    disposables.push(shape)
+    if (!shape.index?.count) return
+    const ring = new THREE.Mesh(shape, object.material)
+    ring.position.set(SHOP_WINDOW[0] - x, SHOP_WINDOW[1] - y, 0)
+    ring.castShadow = true
+    ring.receiveShadow = true
+    views.shop.add(ring)
   })
-  const shop = createShop(THREE, views.shop)
   // The furniture has no back: behind the shelves of both windows is stained glass.
-  const [mosaic, storageMosaic] = await Promise.all([
+  const [mosaic, storageMosaic, shop] = await Promise.all([
     createMosaicGlass(THREE, views.wardrobe, 'wardrobe', GARMENT_IDS.map((id) => NICHES[id])),
     createMosaicGlass(THREE, views.storage, 'storage', SEEN_CELLS),
+    createShop(THREE, loader, views.shop),
   ])
+  storageMosaic.repeatIn(views.shop)
   const glass = createStainedGlass(THREE)
   glass.add(views.wardrobe, 'arrowLeft', 'ruby', WINDOWS.left, { isButton: true })
   glass.add(views.wardrobe, 'trefoil', 'emerald', WINDOWS.middle)
@@ -252,9 +258,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
   const flareToWardrobe = glass.add(views.storage, 'arrowLeft', 'ruby', ARCH_WINDOWS.left, { isButton: true, scale: 1.18 })
   glass.add(views.storage, 'rose', 'emerald', ARCH_WINDOWS.rose)
   glass.add(views.storage, 'largeTrefoil', 'sapphire', ARCH_WINDOWS.right, { isButton: true })
-  glass.add(views.shop, 'arrowLeft', 'ruby', ARCH_WINDOWS.left, { isButton: true, scale: 1.18 })
-  glass.add(views.shop, 'rose', 'emerald', ARCH_WINDOWS.rose)
-  glass.add(views.shop, 'largeTrefoil', 'sapphire', ARCH_WINDOWS.right)
+  glass.add(views.shop, 'arrowLeft', 'ruby', SHOP_WINDOW, { isButton: true, scale: 1.18 })
   disposables.push(...ivies, mosaic, storageMosaic, glass, shop)
 
   // The light of the cells (see stoneCells.ts), so that the stone is the same.

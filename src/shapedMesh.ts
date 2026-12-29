@@ -28,6 +28,8 @@ export function createShaper(
   clips: readonly Three.AnimationClip[],
   /** The mesh whose normals matter: the skin. */
   skinMesh: Three.Mesh,
+  /** Has the last word on each new shape, before its light is worked out. */
+  finish?: (positions: Float32Array) => void,
 ) {
   const shaped = meshes.map((mesh) => {
     const geometry = mesh.geometry
@@ -145,6 +147,7 @@ export function createShaper(
         const strength = strengths[name] ?? 0
         if (key && strength !== 0 && !settledKeys.has(name)) add(positions, key, strength)
       }
+      finish?.(positions)
       live.needsUpdate = true
       if (sway === undefined) updateNormals?.full(positions)
       else updateNormals?.sway(sway)
@@ -163,11 +166,17 @@ export function createShaper(
       const strength = strengths[name] ?? 0
       if (strength !== 0) add(positions, key, strength)
     }
+    finish?.(positions)
     skin.updateNormals?.prepareSway(positions)
     return positions
   }
 
-  return Object.assign(applyShape, { prepareSway })
+  /** The next shape is worked out anew even if it is the same: for when `finish` has changed. */
+  function forget() {
+    for (const { last } of shaped) last.clear()
+  }
+
+  return Object.assign(applyShape, { prepareSway, forget })
 }
 
 /**

@@ -12,6 +12,8 @@ export type MosaicGlass = {
   update: (deltaSeconds: number) => void
   /** How strongly the sun shines behind one of the niches or cells, 0 (evening) to 1. */
   shine: (niche: number, level: number) => void
+  /** The same glass in another window with the same furniture, where it is always evening. It shares the pictures. */
+  repeatIn: (parent: ThreeModule.Object3D) => void
   dispose: () => void
 }
 
@@ -76,18 +78,21 @@ export async function createMosaicGlass(THREE: Three, parent: ThreeModule.Object
   const sun = { value: niches.map(() => 0) }
   const boxes = { value: niches.map(({ x, y, width, height }) => new THREE.Vector4(x, y, width, height)) }
   const disposables: { dispose: () => void }[] = [mosaic, glow]
-  const lay = (map: ThreeModule.Texture, { left, right, bottom, top }: Rectangle, depth: number, order: number, fragmentShader: string, blending: Partial<ThreeModule.ShaderMaterialParameters>) => {
+  const lay = (into: ThreeModule.Object3D, sun: { value: number[] }, map: ThreeModule.Texture, { left, right, bottom, top }: Rectangle, depth: number, order: number, fragmentShader: string, blending: Partial<ThreeModule.ShaderMaterialParameters>) => {
     const shape = new THREE.PlaneGeometry(right - left, top - bottom)
     const paint = new THREE.ShaderMaterial({ uniforms: { map: { value: map }, time, sun, niches: boxes }, vertexShader: VERTEX, fragmentShader, transparent: true, depthWrite: false, ...blending })
     const mesh = new THREE.Mesh(shape, paint)
     mesh.position.set((left + right) / 2, (bottom + top) / 2, depth)
     mesh.renderOrder = order
-    parent.add(mesh)
+    into.add(mesh)
     disposables.push(shape, paint)
   }
-  // The light falls on the stone alone, and so does the sun of a niche (stoneWardrobe.ts); the glass comes after them.
-  lay(glow, GLOW, GLOW_DEPTH, -4, GLOW_FRAGMENT, { blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcColorFactor })
-  lay(mosaic, GLASS, GLASS_DEPTH, -3, glassFragment(niches.length, GLASS), { blending: THREE.NoBlending })
+  const layBoth = (into: ThreeModule.Object3D, itsSun: { value: number[] }) => {
+    // The light falls on the stone alone, and so does the sun of a niche (stoneWardrobe.ts); the glass comes after them.
+    lay(into, itsSun, glow, GLOW, GLOW_DEPTH, -4, GLOW_FRAGMENT, { blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcColorFactor })
+    lay(into, itsSun, mosaic, GLASS, GLASS_DEPTH, -3, glassFragment(niches.length, GLASS), { blending: THREE.NoBlending })
+  }
+  layBoth(parent, sun)
   return {
     update: (deltaSeconds) => {
       time.value += deltaSeconds
@@ -95,6 +100,7 @@ export async function createMosaicGlass(THREE: Three, parent: ThreeModule.Object
     shine: (niche, level) => {
       sun.value[niche] = level
     },
+    repeatIn: (other) => layBoth(other, { value: niches.map(() => 0) }),
     dispose: () => {
       for (const item of disposables) item.dispose()
     },
