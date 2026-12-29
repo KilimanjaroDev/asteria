@@ -1040,6 +1040,22 @@
   text-shadow: 0 1px 3px rgba(10, 4, 14, 0.8);
 }
 
+/* The word that a thing is bought, over the cells, so that the merchant's face stays free; it never takes a touch. */
+.bought {
+  position: absolute;
+  z-index: 3;
+  top: 55%;
+  right: 16px;
+  left: 16px;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.bought__note {
+  max-width: 100%;
+}
+
 .buy {
   justify-items: center;
 }

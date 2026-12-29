@@ -220,6 +220,7 @@ const translations = {
     price: 'Price',
     buy: 'Buy',
     canAfford: 'you have enough gold',
+    bought: { boots: 'Leather boots bought successfully!' } as Partial<Record<GarmentId, string>>,
     tooDear: 'not enough gold',
     goldMissing: 'You need {n} more gold.',
     goldHint: 'Quests pay gold: look into the Quest Log.',
@@ -505,6 +506,7 @@ const translations = {
     price: 'Ціна',
     buy: 'Купити',
     canAfford: 'золота вистачає',
+    bought: { boots: 'Шкіряні чоботи успішно куплені!' } as Partial<Record<GarmentId, string>>,
     tooDear: 'бракує золота',
     goldMissing: 'Бракує золота: {n}.',
     goldHint: 'Золото дають за квести: зазирни до Квест логу.',
@@ -665,6 +667,9 @@ const SLIDERS_WITH_LEGS: readonly BodySliderId[] = ['height', 'weight', 'muscle'
 
 const LOOK_STEPS = ['type', 'hair', 'colours', 'face'] as const
 
+/** How long the word that a thing is bought stays, in milliseconds. */
+const BOUGHT_FOR = 4000
+
 function App() {
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [sound, setSound] = useState(loadSoundSettings)
@@ -719,6 +724,13 @@ function App() {
   /** The thing of the shop the player looks at, with its price. */
   const [wareId, setWareId] = useState<GarmentId | null>(null)
   const shownWare = wares.find((ware) => ware.id === wareId)
+  /** The thing bought a moment ago: a strip of parchment says so and fades away by itself. */
+  const [boughtId, setBoughtId] = useState<GarmentId | null>(null)
+  useEffect(() => {
+    if (boughtId === null) return
+    const timer = window.setTimeout(() => setBoughtId(null), BOUGHT_FOR)
+    return () => window.clearTimeout(timer)
+  }, [boughtId])
   const nichesRef = useRef<HTMLDivElement>(null)
   const [statPoints, setStatPoints] = useState<StatPoints>(NO_STAT_POINTS)
   // True once the player has moved on from the goal question: the scene has
@@ -799,6 +811,7 @@ function App() {
     const next = [...owned, id]
     setOwned(next)
     setWareId(null)
+    setBoughtId(id)
     payQuests({ ...progress, gold: progress.gold - price }, worn, next)
   }
 
@@ -1149,6 +1162,16 @@ function App() {
 
               {showInventory && (
                 <div ref={nichesRef} className="inventory" role="dialog" aria-modal="true" aria-label={inventoryView === 'shop' ? text.shop : showStorage ? text.storage : text.inventoryTab}>
+                  {/* Always there, so that a screen reader notices when the words come. */}
+                  <div className="bought" role="status">
+                    {boughtId && (
+                      <p className="quest-created bought__note" key={boughtId}>
+                        <span className="button-flourish" aria-hidden="true">✦</span>
+                        <strong className="quest-created__title" lang={language}>{text.bought[boughtId]}</strong>
+                        <span className="button-flourish" aria-hidden="true">✦</span>
+                      </p>
+                    )}
+                  </div>
                   {/* The coloured windows in the gables: the red arrow leads back, the blue one on. */}
                   {inventoryView === 'shop' ? (
                     <>
