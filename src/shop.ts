@@ -55,6 +55,8 @@ export async function createShop(THREE: Three, loader: GLTFLoader, parent: Three
     if (object.morphTargetInfluences) lids.push(object.morphTargetInfluences)
     const material = object.material as ThreeModule.MeshStandardMaterial
     material.color.setRGB(...PAINT).multiplyScalar(ARCH_BRIGHTNESS)
+    // The strands of his hair are cut out of their picture; this keeps their edges soft.
+    material.alphaToCoverage = material.alphaTest > 0
     disposables.push(object.geometry, material)
     for (const texture of [material.map, material.normalMap]) {
       if (!texture) continue
