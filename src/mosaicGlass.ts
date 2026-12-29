@@ -10,7 +10,7 @@ type Three = typeof ThreeModule
 export type MosaicGlass = {
   /** Moves the light behind the glass on; without it the light stands still. */
   update: (deltaSeconds: number) => void
-  /** How strongly the sun shines behind one of the niches or cells, 0 (evening) to 1. */
+  /** How far one of the niches or cells is changed by its thing, 0 (evening) to 1: the sun shines behind a niche, a cell gets a plain pane. */
   shine: (niche: number, level: number) => void
   /**
    * The same glass in another window with the same furniture. It shares the pictures, but has a sun of its own:
@@ -46,12 +46,14 @@ varying vec2 at;
 float cloud() { return sin(at.x * 3.1 + at.y * 2.3 - time * 0.42) * 0.6 + sin(at.x * 2.0 - at.y * 5.2 + time * 0.27) * 0.4; }`
 /**
  * Behind an empty niche is a soft evening, amber below and cooler above; behind a worn garment the sun shines through
- * the glass, strongest round the garment. The picture is read a little sharper than usual, so that the thin leads stay clean.
+ * the glass, strongest round the garment. Behind a thing that only lies in its cell (`plain`) the drawing gives way to a matt
+ * pane of one quiet colour that does not shine: cooler than the brown things, darker than the white and lighter than the dark ones. The picture is read a little sharper than usual, so that the thin leads stay clean.
  */
 const glassFragment = (count: number, GLASS: Rectangle) => `${CLOUDS}
 uniform vec4 niches[${count}];
 uniform float sun[${count}];
 uniform vec3 hues[${count}];
+uniform float plain;
 void main() {
   vec3 glass = texture2D(map, at, -0.6).rgb;
   vec3 evening = glass * mix(vec3(1.04, 0.83, 0.62), vec3(0.82, 0.79, 0.88), smoothstep(0.05, 0.95, at.y)) * (1.0 + 0.06 * cloud());
@@ -69,7 +71,9 @@ void main() {
   // Strong light lifts the shadows and shines a little over the leads.
   vec3 lifted = pow(glass, vec3(0.6, 0.66, 0.8));
   vec3 sunny = lifted * vec3(1.13, 1.0, 0.7) * (0.92 + 0.22 * near) + vec3(0.2, 0.13, 0.03) * near * (1.0 + 0.12 * cloud());
-  gl_FragColor = vec4(mix(evening, sunny * hue, day), 1.0);
+  float drawing = dot(glass, vec3(0.3, 0.59, 0.11)) - 0.4;
+  vec3 pane = vec3(0.42, 0.545, 0.6) * (0.76 + 0.4 * near + 0.1 * drawing);
+  gl_FragColor = vec4(mix(evening, mix(sunny * hue, pane, plain), day), 1.0);
 }`
 /** The blending multiplies the stone by twice this, so its grain stays. */
 const GLOW_FRAGMENT = `${CLOUDS} void main() { gl_FragColor = vec4(0.5 + (texture2D(map, at).rgb - 0.5) * (0.9 + 0.2 * cloud()), 1.0); }`
@@ -81,13 +85,13 @@ export async function createMosaicGlass(THREE: Three, parent: ThreeModule.Object
   const [mosaic, glow] = await Promise.all(pictures.map((picture) => loader.loadAsync(picture)))
   mosaic.anisotropy = 4
   const time = { value: 0 }
-  const sun = { value: niches.map(() => 0), hues: niches.map(() => new THREE.Vector3(1, 1, 1)) }
+  const sun = { value: niches.map(() => 0), hues: niches.map(() => new THREE.Vector3(1, 1, 1)), plain: which === 'storage' ? 1 : 0 }
   const boxes = { value: niches.map(({ x, y, width, height }) => new THREE.Vector4(x, y, width, height)) }
   const disposables: { dispose: () => void }[] = [mosaic, glow]
-  type Sun = { value: number[]; hues: ThreeModule.Vector3[] }
+  type Sun = { value: number[]; hues: ThreeModule.Vector3[]; plain: number }
   const lay = (into: ThreeModule.Object3D, itsSun: Sun, map: ThreeModule.Texture, { left, right, bottom, top }: Rectangle, depth: number, order: number, fragmentShader: string, blending: Partial<ThreeModule.ShaderMaterialParameters>) => {
     const shape = new THREE.PlaneGeometry(right - left, top - bottom)
-    const paint = new THREE.ShaderMaterial({ uniforms: { map: { value: map }, time, sun: itsSun, hues: { value: itsSun.hues }, niches: boxes }, vertexShader: VERTEX, fragmentShader, transparent: true, depthWrite: false, ...blending })
+    const paint = new THREE.ShaderMaterial({ uniforms: { map: { value: map }, time, sun: itsSun, hues: { value: itsSun.hues }, plain: { value: itsSun.plain }, niches: boxes }, vertexShader: VERTEX, fragmentShader, transparent: true, depthWrite: false, ...blending })
     const mesh = new THREE.Mesh(shape, paint)
     mesh.position.set((left + right) / 2, (bottom + top) / 2, depth)
     mesh.renderOrder = order
@@ -108,7 +112,7 @@ export async function createMosaicGlass(THREE: Three, parent: ThreeModule.Object
       sun.value[niche] = level
     },
     repeatIn: (other) => {
-      const otherSun: Sun = { value: niches.map(() => 0), hues: niches.map(() => new THREE.Vector3(1, 1, 1)) }
+      const otherSun: Sun = { value: niches.map(() => 0), hues: niches.map(() => new THREE.Vector3(1, 1, 1)), plain: 0 }
       layBoth(other, otherSun)
       return (niche, level, hue = [1, 1, 1]) => {
         otherSun.value[niche] = level
