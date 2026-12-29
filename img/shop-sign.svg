@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 340" width="760" height="340">
+  <!-- The sign beside the way to the shop: an old board cut to an arrow, lettered by hand in white paint. Its picture is img/shop-sign.webp. -->
+  <defs>
+    <filter id="wood" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.0045 0.11" numOctaves="4" seed="7" result="grain"/>
+      <feColorMatrix in="grain" values="0 0 0 0 0.16  0 0 0 0 0.10  0 0 0 0 0.06  2.6 0 0 0 -0.95" result="dark"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.003 0.045" numOctaves="3" seed="21" result="wide"/>
+      <feColorMatrix in="wide" values="0 0 0 0 0.80  0 0 0 0 0.66  0 0 0 0 0.48  0 2.4 0 0 -1.0" result="light"/>
+      <feMerge result="all"><feMergeNode in="SourceGraphic"/><feMergeNode in="light"/><feMergeNode in="dark"/></feMerge>
+      <feComposite in="all" in2="SourceAlpha" operator="in"/>
+    </filter>
+    <filter id="rough" x="-0.1" y="-0.1" width="1.2" height="1.2">
+      <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="3" seed="4" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="9" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff0d0" stop-opacity=".28"/><stop offset=".12" stop-color="#fff0d0" stop-opacity="0"/>
+      <stop offset=".8" stop-color="#1d0f06" stop-opacity="0"/><stop offset="1" stop-color="#1d0f06" stop-opacity=".5"/>
+    </linearGradient>
+    <path id="board" d="M22 66 L70 60 L300 57 L560 52 L566 22 L738 166 L574 318 L566 284 L330 290 L40 296 L30 262 L58 228 L26 196 L48 158 L18 118Z"/>
+  </defs>
+  <g filter="url(#rough)">
+    <use href="#board" transform="translate(3 9)" fill="#2c1a0e"/>
+    <use href="#board" fill="#8c6b4a" filter="url(#wood)"/>
+    <use href="#board" fill="url(#shade)"/>
+    <use href="#board" fill="none" stroke="#33200f" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M34 178 C200 170 380 184 720 168" fill="none" stroke="#24140a" stroke-width="4" opacity=".75"/>
+    <path d="M36 182 C200 174 380 188 716 172" fill="none" stroke="#d9b98d" stroke-width="2" opacity=".4"/>
+    <path d="M60 228 L150 232 M566 110 L640 116 M420 60 L400 92" stroke="#24140a" stroke-width="4" opacity=".7"/>
+  </g>
+  <g fill="#3a332e"><circle cx="92" cy="92" r="9"/><circle cx="96" cy="262" r="9"/><circle cx="610" cy="98" r="9"/><circle cx="612" cy="244" r="9"/></g>
+  <g fill="#b8aca0"><circle cx="89" cy="89" r="3"/><circle cx="93" cy="259" r="3"/><circle cx="607" cy="95" r="3"/><circle cx="609" cy="241" r="3"/></g>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#rough)">
+    <g id="letters" stroke="#2a170b" stroke-width="27" opacity=".55" transform="translate(3 5)">
+      <path d="M246 108 C222 84 164 92 164 130 C164 170 246 158 246 204 C246 248 178 254 152 224"/>
+      <path d="M294 86 L290 240 M291 190 C300 152 350 144 354 182 L354 240"/>
+      <path d="M430 158 C396 158 390 238 430 240 C472 238 468 156 430 158Z"/>
+      <path d="M510 160 L508 282 M509 184 C526 146 580 154 576 200 C572 246 526 248 510 220"/>
+    </g>
+    <g stroke="#f6f0e4" stroke-width="20">
+      <path d="M246 108 C222 84 164 92 164 130 C164 170 246 158 246 204 C246 248 178 254 152 224"/>
+      <path d="M294 86 L290 240 M291 190 C300 152 350 144 354 182 L354 240"/>
+      <path d="M430 158 C396 158 390 238 430 240 C472 238 468 156 430 158Z"/>
+      <path d="M510 160 L508 282 M509 184 C526 146 580 154 576 200 C572 246 526 248 510 220"/>
+    </g>
+  </g>
+</svg>

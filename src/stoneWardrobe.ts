@@ -11,6 +11,8 @@ import { createMosaicGlass, SEEN_CELLS } from './mosaicGlass'
 import { createStainedGlass } from './stainedGlass'
 import { GARMENT_IDS, type GarmentId } from './clothes'
 import { COUNTER, createShop } from './shop'
+import type { Ware } from './goods'
+import signPicture from '../img/shop-sign.webp'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { keepOnCardOnly, type Warmable } from './warmUp'
 
@@ -38,6 +40,17 @@ const ARCH_WINDOW_SIZE = 0.24
 /** The stone ring round the arrow in the arch reaches this far; in the shop, which has no arch, a copy of it stands on the counter. */
 const ARCH_RING = 0.123
 const SHOP_WINDOW = [-0.55, COUNTER + ARCH_RING - 0.008, ARCH_WINDOWS.left[2]] as const
+/** The wooden sign beside the sapphire trefoil, which shows the way to the shop: middle and size in metres, depth, and how far its point is raised (radians). */
+const SIGN = { x: 0.405, y: 1.652, width: 0.47, height: 0.21, depth: 0.135, tilt: 0.13 } as const
+/**
+ * The light in a cell of the shop: green behind what the player has the gold for, red behind what is too dear.
+ * `core`, `edge` and `spill` are the light on the stone as in LIGHT_FRAGMENT, `glass` the colour of the sun in the glass.
+ */
+const SUN_LIGHT = { core: [0.5, 0.31, -0.02], edge: [0.38, 0.15, -0.22], spill: [0.3, 0.16, -0.1] } as const
+const WARE_LIGHTS = {
+  enough: { core: [-0.02, 0.36, -0.04], edge: [-0.2, 0.26, -0.2], spill: [-0.12, 0.24, -0.1], glass: [0.62, 1.04, 0.62] },
+  short: { core: [0.34, -0.06, -0.1], edge: [0.26, -0.2, -0.24], spill: [0.24, -0.12, -0.14], glass: [1.12, 0.76, 0.74] },
+} as const
 /** Depth at which a picture hangs: a little inside the ends of the shelves. */
 const PICTURE_DEPTH = -0.13
 /** The part of the width and height that a picture takes: of a niche of the first window, and of a cell. */
@@ -61,6 +74,9 @@ const LIGHT_FRAGMENT = /* glsl */ `
 uniform vec2 opening;
 uniform float level;
 uniform float time;
+uniform vec3 coreLight;
+uniform vec3 edgeLight;
+uniform vec3 spillLight;
 varying vec2 at;
 void main() {
   vec2 place = (at - 0.5) * (opening + ${(2 * LIGHT_SPILL).toFixed(3)});
@@ -69,8 +85,8 @@ void main() {
   float spill = exp(-length(max(out2, 0.0)) / 0.022) * (1.0 - smoothstep(0.5, 1.0, max(out2.x, out2.y) / ${LIGHT_SPILL.toFixed(3)}));
   float core = exp(-dot(place / vec2(0.17, 0.3), place / vec2(0.17, 0.3)));
   float flame = 1.0 + 0.035 * sin(time * 2.1 + opening.y * 9.0) + 0.02 * sin(time * 5.3 + opening.x * 40.0);
-  vec3 warm = mix(vec3(0.38, 0.15, -0.22), vec3(0.5, 0.31, -0.02), core);
-  vec3 glow = warm * inside + vec3(0.3, 0.16, -0.1) * spill * (1.0 - inside);
+  vec3 warm = mix(edgeLight, coreLight, core);
+  vec3 glow = warm * inside + spillLight * spill * (1.0 - inside);
   // The blending multiplies what is behind by twice this.
   gl_FragColor = vec4(0.5 + 0.5 * glow * level * flame, 1.0);
 }`
@@ -105,7 +121,7 @@ export type InventoryView = 'wardrobe' | 'storage' | 'shop'
 type View = InventoryView
 const VIEWS = ['wardrobe', 'storage', 'shop'] as const satisfies readonly View[]
 /** What the page can lay an element over; `cell-0` is the first cell of the second window. */
-export type WardrobePlace = GarmentId | `cell-${number}` | 'window-left' | 'window-right' | 'window-back' | 'window-shop' | 'window-shop-back'
+export type WardrobePlace = GarmentId | `cell-${number}` | 'window-left' | 'window-right' | 'window-back' | 'window-shop' | 'window-shop-back' | 'sign-shop'
 
 function cellBox(index: number): Box {
   const row = Math.min(Math.floor(index / CELL_COLUMNS.length), CELL_ROWS - 1)
@@ -120,6 +136,7 @@ function boxOf(place: WardrobePlace): Box {
   if (place === 'window-shop-back') return { x: SHOP_WINDOW[0], y: SHOP_WINDOW[1], width: ARCH_WINDOW_SIZE, height: ARCH_WINDOW_SIZE }
   if (place === 'window-back') return { x: ARCH_WINDOWS.left[0], y: ARCH_WINDOWS.left[1], width: ARCH_WINDOW_SIZE, height: ARCH_WINDOW_SIZE }
   if (place === 'window-shop') return { x: ARCH_WINDOWS.right[0], y: ARCH_WINDOWS.right[1], width: ARCH_WINDOW_SIZE, height: ARCH_WINDOW_SIZE }
+  if (place === 'sign-shop') return SIGN
   if (place in NICHES) return NICHES[place as GarmentId]
   return cellBox(Number(place.slice('cell-'.length)))
 }
@@ -142,8 +159,8 @@ export type StoneWardrobe = Warmable & {
   draw: (renderer: ThreeModule.WebGLRenderer, width: number, height: number, backdrop: Backdrop) => void
   /** Hangs the picture of a garment in its niche, and a copy for the second window. */
   hang: (id: GarmentId) => Promise<void>
-  /** What is on hangs in its lit niche; what is off lies in the second window, and its niche is empty. */
-  mark: (worn: readonly GarmentId[]) => void
+  /** What is on hangs in its lit niche; what is off lies in the second window, and its niche is empty. What is still for sale lies in the shop. */
+  mark: (worn: readonly GarmentId[], wares: readonly Ware[]) => void
   /** A niche, a cell or a round window on the screen, in CSS pixels. */
   placeAt: (place: WardrobePlace, width: number, height: number) => { left: number; top: number; width: number; height: number }
   dispose: () => void
@@ -249,7 +266,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
     createMosaicGlass(THREE, views.storage, 'storage', SEEN_CELLS),
     createShop(THREE, loader, views.shop),
   ])
-  storageMosaic.repeatIn(views.shop)
+  const shineInShop = storageMosaic.repeatIn(views.shop)
   const glass = createStainedGlass(THREE)
   glass.add(views.wardrobe, 'arrowLeft', 'ruby', WINDOWS.left, { isButton: true })
   glass.add(views.wardrobe, 'trefoil', 'emerald', WINDOWS.middle)
@@ -260,6 +277,17 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
   glass.add(views.storage, 'largeTrefoil', 'sapphire', ARCH_WINDOWS.right, { isButton: true })
   glass.add(views.shop, 'arrowLeft', 'ruby', SHOP_WINDOW, { isButton: true, scale: 1.18 })
   disposables.push(...ivies, mosaic, storageMosaic, glass, shop)
+  const signMap = await new THREE.TextureLoader().loadAsync(signPicture)
+  signMap.colorSpace = THREE.SRGBColorSpace
+  signMap.anisotropy = 4
+  const signShape = new THREE.PlaneGeometry(SIGN.width, SIGN.height)
+  const signPaint = new THREE.MeshBasicMaterial({ map: signMap, transparent: true, alphaTest: 0.02, toneMapped: false })
+  const sign = new THREE.Mesh(signShape, signPaint)
+  sign.position.set(SIGN.x, SIGN.y, SIGN.depth)
+  sign.rotation.z = SIGN.tilt
+  sign.castShadow = true
+  views.storage.add(sign)
+  disposables.push(signMap, signShape, signPaint)
 
   // The light of the cells (see stoneCells.ts), so that the stone is the same.
   const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.6)
@@ -352,7 +380,7 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
   const shadowMaps: Record<View, ThreeModule.DirectionalLightShadow['map']> = { wardrobe: null, storage: null, shop: null }
   const staleShadows = new Set<View>(VIEWS)
   const refreshShadows = () => {
-    staleShadows.add('wardrobe').add('storage')
+    for (const view of VIEWS) staleShadows.add(view)
   }
   type Lit = ThreeModule.Mesh<ThreeModule.PlaneGeometry, ThreeModule.ShaderMaterial>
   type Hung = {
@@ -363,6 +391,10 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
     /** The same sun and shadow in the cell of the second window. */
     storedLight: Lit
     storedShadow: Lit
+    /** The same thing in the shop, while it is for sale. */
+    ware: ThreeModule.Mesh
+    wareLight: Lit
+    wareShadow: Lit
     /** The cell it lies in while it is not worn. */
     cell?: number
     ratio: number
@@ -517,13 +549,23 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       const stored = new THREE.Mesh(pictureShape, material.clone())
       garment.castShadow = true
       stored.castShadow = true
+      const ware = new THREE.Mesh(pictureShape, stored.material)
+      ware.castShadow = true
+      ware.visible = false
       const ratio = map.image.width / map.image.height
       /** The sun that falls through the glass on the stone of a niche or a cell, and the shadow of the garment on that glass. */
       const sunAndShadow = (): [Lit, Lit] => {
         const glow = new THREE.Mesh(
           pictureShape,
           new THREE.ShaderMaterial({
-            uniforms: { opening: { value: new THREE.Vector2() }, level: { value: 0 }, time: flicker },
+            uniforms: { 
+              opening: { value: new THREE.Vector2() },
+              level: { value: 0 },
+              time: flicker,
+              coreLight: { value: new THREE.Vector3(...SUN_LIGHT.core) },
+              edgeLight: { value: new THREE.Vector3(...SUN_LIGHT.edge) },
+              spillLight: { value: new THREE.Vector3(...SUN_LIGHT.spill) },
+            },
             vertexShader: FLAT_VERTEX,
             fragmentShader: LIGHT_FRAGMENT,
             transparent: true,
@@ -547,36 +589,54 @@ export async function loadStoneWardrobe(THREE: Three, loader: GLTFLoader, wearer
       }
       const [glow, shadow] = sunAndShadow()
       const [storedLight, storedShadow] = sunAndShadow()
+      const [wareLight, wareShadow] = sunAndShadow()
       disposables.push(map, material, stored.material)
       fitInto(garment, ratio, NICHES[id], NICHE_FILL, glow, shadow)
       views.wardrobe.add(glow, shadow, garment)
       views.storage.add(storedLight, storedShadow, stored)
-      const thing: Hung = { garment, stored, light: glow, shadow, storedLight, storedShadow, ratio, lit: 0 }
+      views.shop.add(wareLight, wareShadow, ware)
+      const thing: Hung = { garment, stored, light: glow, shadow, storedLight, storedShadow, ware, wareLight, wareShadow, ratio, lit: 0 }
       hung.set(id, thing)
       refreshShadows()
     },
-    mark(worn) {
+    mark(worn, wares) {
+      const isForSale = (id: GarmentId) => wares.some((ware) => ware.id === id)
       for (const [id, thing] of hung) {
         const isOn = worn.includes(id)
         // Only a change that the player sees comes slowly.
         if (thing.isOn === undefined) light(id, thing, isOn ? 1 : 0)
         else if (thing.isOn !== isOn) (isOn ? flareToWardrobe : flareToStorage)()
         thing.isOn = isOn
-        thing.stored.visible = !isOn
+        thing.stored.visible = !isOn && !isForSale(id)
       }
       // What is not worn fills the cells from the first one on; the page lists it the same way.
       for (const thing of hung.values()) thing.cell = undefined
-      GARMENT_IDS.filter((id) => hung.has(id) && !worn.includes(id)).forEach((id, index) => {
+      GARMENT_IDS.filter((id) => hung.has(id) && !worn.includes(id) && !isForSale(id)).forEach((id, index) => {
         const thing = hung.get(id)
         if (!thing) return
         thing.cell = index
         fitInto(thing.stored, thing.ratio, cellBox(index), CELL_FILL, thing.storedLight, thing.storedShadow)
       })
       shineInCells()
+      SEEN_CELLS.forEach((_, cell) => shineInShop(cell, 0))
+      for (const thing of hung.values()) for (const part of [thing.ware, thing.wareLight, thing.wareShadow]) part.visible = false
+      wares.forEach(({ id, isAffordable }, cell) => {
+        const thing = hung.get(id)
+        if (!thing) return
+        const { core, edge, spill, glass } = WARE_LIGHTS[isAffordable ? 'enough' : 'short']
+        fitInto(thing.ware, thing.ratio, cellBox(cell), CELL_FILL, thing.wareLight, thing.wareShadow)
+        for (const part of [thing.ware, thing.wareLight, thing.wareShadow]) part.visible = true
+        for (const part of [thing.wareLight, thing.wareShadow]) part.material.uniforms.level.value = 1
+        const { coreLight, edgeLight, spillLight } = thing.wareLight.material.uniforms
+        coreLight.value.set(...core)
+        edgeLight.value.set(...edge)
+        spillLight.value.set(...spill)
+        shineInShop(cell, 1, glass)
+      })
       refreshShadows()
     },
     placeAt(place, width, height) {
-      fit(place.startsWith('cell-') || place.startsWith('window-shop') || place === 'window-back' ? 'storage' : 'wardrobe', width, height)
+      fit(place.startsWith('cell-') || place.startsWith('window-shop') || place === 'sign-shop' || place === 'window-back' ? 'storage' : 'wardrobe', width, height)
       camera.updateMatrixWorld()
       const niche = boxOf(place)
       const corner = (x: number, y: number) => {

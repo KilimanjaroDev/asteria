@@ -22,7 +22,9 @@ import { MagicChoices } from './MagicChoices'
 import { HAIR_STYLE_IDS, hairUrl, type HairStyleId } from './hairStyles'
 import { HERITAGES, HERITAGE_IDS, randomFace, type FaceSliderValues, type HeritageId } from './faceShape'
 import { PlayerPanel } from './PlayerPanel'
-import { START_PROGRESS, XP_PER_LEVEL, addQuest, completeQuests, completeStep, levelOf, seeFinished, xpInLevel } from './progress'
+import { BuyDialog } from './BuyDialog'
+import { START_OWNED, waresFor, type Ware } from './goods'
+import { START_PROGRESS, XP_PER_LEVEL, addQuest, completeQuests, completeStep, levelOf, seeFinished, xpInLevel, type Progress } from './progress'
 import { QuestPanel } from './QuestPanel'
 import { Coin } from './PlayerProgress'
 import { ResetButton } from './ResetButton'
@@ -215,6 +217,12 @@ const translations = {
     inventoryTab: 'Inventory',
     storage: 'Things that are not worn',
     shop: 'Shop',
+    price: 'Price',
+    buy: 'Buy',
+    canAfford: 'you have enough gold',
+    tooDear: 'not enough gold',
+    goldMissing: 'You need {n} more gold.',
+    goldHint: 'Quests pay gold: look into the Quest Log.',
     shirt: 'Linen shirt',
     trousers: 'Trousers',
     boots: 'Leather boots',
@@ -303,7 +311,9 @@ const translations = {
     wizardNext: 'Next',
     createQuest: 'Confirm',
     dressQuest: 'Get Dressed',
-    dressQuestText: 'Put on the shirt, the trousers and the boots in the Inventory.',
+    dressQuestText: 'Put on the shirt and the trousers in the Inventory.',
+    buyBootsQuest: 'Buy Boots',
+    buyBootsQuestText: 'Buy the leather boots from the merchant in the Shop. They cost 120 gold.',
     selfGrowthPath: 'Seeker',
     fitnessPath: 'Warrior',
     knowledgePath: 'Wizard',
@@ -492,6 +502,12 @@ const translations = {
     inventoryTab: 'Інвентар',
     storage: 'Речі, які не вдягнені',
     shop: 'Крамниця',
+    price: 'Ціна',
+    buy: 'Купити',
+    canAfford: 'золота вистачає',
+    tooDear: 'бракує золота',
+    goldMissing: 'Бракує золота: {n}.',
+    goldHint: 'Золото дають за квести: зазирни до Квест логу.',
     shirt: 'Полотняна сорочка',
     trousers: 'Штани',
     boots: 'Шкіряні чоботи',
@@ -580,7 +596,9 @@ const translations = {
     wizardNext: 'Далі',
     createQuest: 'Підтвердити',
     dressQuest: 'Одягтися',
-    dressQuestText: 'Вдягни сорочку, штани й чоботи в Інвентарі.',
+    dressQuestText: 'Вдягни сорочку й штани в Інвентарі.',
+    buyBootsQuest: 'Купити чоботи',
+    buyBootsQuestText: 'Купи шкіряні чоботи у торговця в Крамниці. Вони коштують 120 золота.',
     selfGrowthPath: 'Шукача',
     fitnessPath: 'Воїна',
     knowledgePath: 'Мага',
@@ -695,6 +713,12 @@ function App() {
   const showStorage = inventoryView === 'storage'
   /** The clothes that are on. Every garment but the underwear is put on and taken off in the Inventory. */
   const [worn, setWorn] = useState<readonly GarmentId[]>([])
+  /** The clothes the player has; the others are for sale in the shop. */
+  const [owned, setOwned] = useState(START_OWNED)
+  const wares = useMemo(() => (selectedGender ? waresFor(GARMENTS[selectedGender], owned, progress.gold) : []), [selectedGender, owned, progress.gold])
+  /** The thing of the shop the player looks at, with its price. */
+  const [wareId, setWareId] = useState<GarmentId | null>(null)
+  const shownWare = wares.find((ware) => ware.id === wareId)
   const nichesRef = useRef<HTMLDivElement>(null)
   const [statPoints, setStatPoints] = useState<StatPoints>(NO_STAT_POINTS)
   // True once the player has moved on from the goal question: the scene has
@@ -758,12 +782,24 @@ function App() {
     void pickSound.play()
     const next = worn.includes(garment) ? worn.filter((other) => other !== garment) : [...worn, garment]
     setWorn(next)
-    if (!selectedGender) return
-    // A quest is paid the moment it is done, and the Quest Log has news.
-    const paid = completeQuests(progress, { worn: next, garments: GARMENTS[selectedGender] })
-    if (paid === progress) return
+    payQuests(progress, next, owned)
+  }
+
+  /** A quest is paid the moment it is done, and the Quest Log has news. */
+  function payQuests(now: Progress, nextWorn: readonly GarmentId[], nextOwned: readonly GarmentId[]) {
+    const paid = completeQuests(now, { worn: nextWorn, owned: nextOwned })
     setProgress(paid)
-    setQuestNews(true)
+    if (paid !== now) setQuestNews(true)
+  }
+
+  /** Buys a thing of the shop: it goes to the things that are not worn. */
+  function buyWare({ id, price }: Ware) {
+    if (progress.gold < price || owned.includes(id)) return
+    void pickSound.play()
+    const next = [...owned, id]
+    setOwned(next)
+    setWareId(null)
+    payQuests({ ...progress, gold: progress.gold - price }, worn, next)
   }
 
   function openQuestLog() {
@@ -1103,6 +1139,7 @@ function App() {
                   figureHidden={showQuestScreen}
                   worn={worn}
                   garments={GARMENTS[selectedGender]}
+                  wares={wares}
                   nichesRef={nichesRef}
                   stoneRef={stoneRef}
                   legsRef={legsRef}
@@ -1114,13 +1151,45 @@ function App() {
                 <div ref={nichesRef} className="inventory" role="dialog" aria-modal="true" aria-label={inventoryView === 'shop' ? text.shop : showStorage ? text.storage : text.inventoryTab}>
                   {/* The coloured windows in the gables: the red arrow leads back, the blue one on. */}
                   {inventoryView === 'shop' ? (
-                    <button
-                      type="button"
-                      className="window-button window-button--back"
-                      data-place="window-shop-back"
-                      aria-label={text.back}
-                      onClick={() => moveInventory('storage')}
-                    />
+                    <>
+                      <button
+                        type="button"
+                        className="window-button window-button--back"
+                        data-place="window-shop-back"
+                        aria-label={text.back}
+                        onClick={() => moveInventory('storage')}
+                      />
+                      <p className="home-gold shop-gold" aria-label={`${text.gold}: ${progress.gold}`}>
+                        <Coin />
+                        <strong key={progress.gold} aria-hidden="true">{progress.gold}</strong>
+                      </p>
+                      {wares.map(({ id, price, isAffordable }, index) => (
+                        <button
+                          key={id}
+                          type="button"
+                          className={`niche ware ware--${isAffordable ? 'enough' : 'short'}`}
+                          data-place={`cell-${index}`}
+                          aria-haspopup="dialog"
+                          aria-label={`${text[id]}, ${text.price}: ${price}, ${isAffordable ? text.canAfford : text.tooDear}`}
+                          onClick={() => setWareId(id)}
+                        >
+                          <span className="ware__price" aria-hidden="true">
+                            <Coin />
+                            {price}
+                          </span>
+                        </button>
+                      ))}
+                      {shownWare && (
+                        <BuyDialog
+                          ware={shownWare}
+                          gold={progress.gold}
+                          language={language}
+                          labels={text}
+                          onBuy={() => buyWare(shownWare)}
+                          onClose={() => setWareId(null)}
+                        />
+                      )}
+                    </>
                   ) : showStorage ? (
                     <>
                       <button
@@ -1135,6 +1204,15 @@ function App() {
                         className="window-button window-button--on"
                         data-place="window-shop"
                         aria-label={text.shop}
+                        onClick={() => moveInventory('shop')}
+                      />
+                      {/* The wooden sign beside it leads there too; for the keyboard and screen readers one button is enough. */}
+                      <button
+                        type="button"
+                        className="sign-button"
+                        data-place="sign-shop"
+                        tabIndex={-1}
+                        aria-hidden="true"
                         onClick={() => moveInventory('shop')}
                       />
                     </>
@@ -1157,7 +1235,7 @@ function App() {
                     </>
                   )}
                   {/* Things are put on from the second window and taken off in the first; an empty niche is no button. */}
-                  {inventoryView !== 'shop' && GARMENTS[selectedGender].filter((garment) => worn.includes(garment) !== showStorage).map((garment, index) => (
+                  {inventoryView !== 'shop' && GARMENTS[selectedGender].filter((garment) => owned.includes(garment) && worn.includes(garment) !== showStorage).map((garment, index) => (
                     <button
                       key={`${garment}-${showStorage}`}
                       type="button"

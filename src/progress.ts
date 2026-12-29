@@ -1,4 +1,5 @@
 import type { GarmentId } from './clothes'
+import { START_OWNED } from './goods'
 import type { StatId } from './stats'
 
 /** What the player has earned: gold to spend and experience that raises the level. */
@@ -28,7 +29,7 @@ export const xpInLevel = (xp: number) => xp % XP_PER_LEVEL
 /** What the player knows when a quest is checked. */
 type QuestState = {
   worn: readonly GarmentId[]
-  garments: readonly GarmentId[]
+  owned: readonly GarmentId[]
 }
 
 /** The quests, in the order of the Quest Log. */
@@ -38,8 +39,15 @@ export const QUESTS = [
     /** A first lesson of the game, so a side quest. */
     kind: 'side',
     reward: { gold: 20, xp: 20 },
-    /** Every garment of the player is on. */
-    isMet: ({ worn, garments }: QuestState) => garments.every((garment) => worn.includes(garment)),
+    /** Everything the player has from the start is on. */
+    isMet: ({ worn }: QuestState) => START_OWNED.every((garment) => worn.includes(garment)),
+  },
+  {
+    id: 'buyBoots',
+    /** The boots cost what a new player has together with the reward of the first quest, so this one follows it. */
+    kind: 'side',
+    reward: { gold: 10, xp: 20 },
+    isMet: ({ owned }: QuestState) => owned.includes('boots'),
   },
 ] as const
 

@@ -4,6 +4,7 @@ import type { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import { muscleRelief, type BodyAppearance, type BodySliderId } from './bodyShape'
 import { createEveningScene, loadArch } from './eveningScene'
 import { CELLS_RATIO, loadStoneCells, type StoneCells } from './stoneCells'
+import type { Ware } from './goods'
 import { loadStoneWardrobe, type InventoryView, type StoneWardrobe, type WardrobePlace } from './stoneWardrobe'
 import { createShaper } from './shapedMesh'
 import { createLegLength } from './legLength'
@@ -63,6 +64,8 @@ type CharacterPortrait3DProps = {
   worn?: readonly GarmentId[]
   /** All clothes there are for this figure; they hang in the wardrobe. */
   garments?: readonly GarmentId[]
+  /** Those of them that are still for sale: they lie in the shop, not in the wardrobe. */
+  wares?: readonly Ware[]
   /** Holds elements with `data-place` (see WardrobePlace); the view lays them over those places of the wardrobe. */
   nichesRef?: RefObject<HTMLElement | null>
   /**
@@ -166,6 +169,7 @@ const TEXTURE_GAP = 50
 /** Seconds the main screen goes on behind the wardrobe after a garment is put on or taken off. */
 const DRESSING_SECONDS = 1
 const NO_GARMENTS: readonly GarmentId[] = []
+const NO_WARES: readonly Ware[] = []
 /** How fast the figure turns to face the camera for the close-up (1/s). */
 const TURN_BACK_RATE = 3
 
@@ -379,6 +383,7 @@ export function CharacterPortrait3D({
   figureHidden = false,
   worn = NO_GARMENTS,
   garments = NO_GARMENTS,
+  wares = NO_WARES,
   nichesRef,
   stoneRef,
   legsRef,
@@ -404,6 +409,8 @@ export function CharacterPortrait3D({
   const figureHiddenRef = useRef(figureHidden)
   const wornRef = useRef(worn)
   const garmentsRef = useRef(garments)
+  const waresRef = useRef(wares)
+  const markWaresRef = useRef<() => void>(undefined)
   /** Puts on the wanted clothes; set once the model is loaded. */
   const wearClothesRef = useRef<(() => void) | undefined>(undefined)
   /** Draws a frame now; set while the animation loop is not running. */
@@ -424,6 +431,11 @@ export function CharacterPortrait3D({
     garmentsRef.current = garments
     wearClothesRef.current?.()
   }, [worn, garments])
+
+  useEffect(() => {
+    waresRef.current = wares
+    markWaresRef.current?.()
+  }, [wares])
 
   useEffect(() => {
     closeUpRef.current = closeUp
@@ -547,7 +559,7 @@ export function CharacterPortrait3D({
               Promise.all([loaded.hang(id), clothes?.fetch(id)])
                 .then(async () => {
                   if (disposed) return
-                  loaded.mark(wornRef.current)
+                  loaded.mark(wornRef.current, waresRef.current)
                   redrawRef.current?.()
                   await prepare({ ...loaded, rehearsal: () => [] })
                   // The garment itself, for when it is put on.
@@ -1222,7 +1234,7 @@ export function CharacterPortrait3D({
 
       async function wearClothes() {
         if (!clothes) return
-        wardrobe?.mark(wornRef.current)
+        wardrobe?.mark(wornRef.current, waresRef.current)
         try {
           await clothes.wear(wornRef.current)
         } catch (error) {
@@ -1279,6 +1291,10 @@ export function CharacterPortrait3D({
 
       wearHairRef.current = () => void wearHair()
       wearClothesRef.current = () => void wearClothes()
+      markWaresRef.current = () => {
+        wardrobe?.mark(wornRef.current, waresRef.current)
+        redrawRef.current?.()
+      }
       // The chosen hair is on before the figure is first shown.
       await Promise.all([wearHair(), wearClothes(), loadRelief()])
       await warmUp(THREE, renderer, scene, camera, () => 0, () => disposed)

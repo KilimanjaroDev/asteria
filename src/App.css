@@ -997,6 +997,96 @@
   outline-offset: 2px;
 }
 
+/* A thing in the shop: its price stands at the foot of the cell, once the view has slid there. */
+.ware__price {
+  position: absolute;
+  bottom: -14px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px 1px 3px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: rgba(24, 14, 20, 0.88);
+  font: 700 13px/1.3 Georgia, 'Times New Roman', serif;
+  font-variant-numeric: tabular-nums lining-nums;
+  transform: translateX(-50%);
+  animation: goal-in 300ms ease-out 650ms backwards;
+}
+
+.ware__price .coin {
+  width: 15px;
+  height: 15px;
+}
+
+.ware--enough .ware__price,
+.buy__price--enough {
+  color: #a6ec9a;
+}
+
+.ware--short .ware__price,
+.buy__price--short {
+  color: #ffa495;
+}
+
+/* In the shop the gold stands over the night, so it is light. */
+.shop-gold {
+  color: #ffd585;
+  animation-delay: 500ms;
+}
+
+.shop-gold strong {
+  text-shadow: 0 1px 3px rgba(10, 4, 14, 0.8);
+}
+
+.buy {
+  justify-items: center;
+}
+
+.buy__picture {
+  width: 150px;
+  height: 150px;
+  object-fit: contain;
+}
+
+.buy__price {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.buy__button {
+  width: 100%;
+}
+
+.buy__missing {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  color: #f4dfad;
+  font-size: 15px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.buy .screen-back {
+  justify-self: start;
+}
+
+/* The wooden sign to the shop, drawn by the 3D view. */
+.sign-button {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* The round stained-glass windows: the glass is drawn by the 3D view; a press lets more light through. */
 .window-button {
   position: absolute;
@@ -3473,6 +3563,8 @@
   .stats-summary__free .is-glowing,
   .home-gold,
   .home-gold strong,
+  .ware__price,
+  .settings[open],
   .quest-created,
   .quest-preview,
   .quest-tab__badge,
