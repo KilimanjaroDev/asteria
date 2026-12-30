@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BackButton } from './BackButton'
 import { pulse } from './cardPulse'
 import { PlayerProgress } from './PlayerProgress'
@@ -24,7 +24,10 @@ type Labels = WizardLabels &
     | 'questCreated'
     | 'markedToday'
     | 'unseenQuests'
-    | 'questStreak',
+    | 'questStreak'
+    | 'lessonNew'
+    | 'lessonCard'
+    | 'lessonMark',
     string
   > &
   Record<`${QuestId}Quest` | `${QuestId}QuestText`, string>
@@ -33,6 +36,9 @@ type QuestPanelProps = {
   progress: Progress
   language: string
   labels: Labels
+  /** The first visit: the player is led to make a simple deed and to open its card, and nothing else can be pressed. */
+  lesson: boolean
+  onLessonDone: () => void
   onCreate: (draft: QuestDraft) => void
   /** The player marks one more step of their quest as done, on their word. */
   onStep: (id: string) => void
@@ -60,13 +66,14 @@ type QuestTabsProps<Id extends string> = {
   tabs: readonly Tab<Id>[]
   value: Id
   language: string
+  inert?: boolean
   onSelect: (id: Id) => void
 }
 
 /** A row of magic buttons that picks which quests are shown. */
-function QuestTabs<Id extends string>({ name, label, tabs, value, language, onSelect }: QuestTabsProps<Id>) {
+function QuestTabs<Id extends string>({ name, label, tabs, value, language, inert, onSelect }: QuestTabsProps<Id>) {
   return (
-    <div className="magic-cards quest-tabs" role="radiogroup" aria-label={label}>
+    <div className="magic-cards quest-tabs" role="radiogroup" aria-label={label} inert={inert}>
       {tabs.map((tab) => (
         <label key={tab.id} className={`stat-card magic-card quest-tab quest-tab--${tab.modifier}`}>
           <input
@@ -97,7 +104,7 @@ function QuestTabs<Id extends string>({ name, label, tabs, value, language, onSe
  * are on tabs of their own; under the active ones a new quest is made. The quests of the game are done by doing
  * them, those of the player on their word.
  */
-export function QuestPanel({ progress, language, labels, onCreate, onStep, onSeeFinished, onClose }: QuestPanelProps) {
+export function QuestPanel({ progress, language, labels, lesson, onLessonDone, onCreate, onStep, onSeeFinished, onClose }: QuestPanelProps) {
   const isDone = (id: QuestId) => progress.done.includes(id)
   const gameQuests = (of: QuestKind, finished: boolean) =>
     QUESTS.filter((quest) => isDone(quest.id) === finished && (finished || (quest.kind as QuestKind) === of))
@@ -123,6 +130,19 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onSee
     return () => window.clearTimeout(timer)
   }, [created])
 
+  /** The quest whose card the player opened at the end of the lesson: the words about it stay while it is open. */
+  const [explainedId, setExplainedId] = useState<string | null>(null)
+  /** What the lesson points at on the list: the button of a new quest, or the card of the one just made. */
+  const lessonAt = !lesson || wizardStep ? null : progress.quests.length ? 'card' : 'new'
+  const lessonWords =
+    lessonAt === 'new' ? labels.lessonNew : lessonAt === 'card' ? labels.lessonCard : explainedId && explainedId === openId ? labels.lessonMark : null
+  const lessonRef = useRef<HTMLParagraphElement>(null)
+
+  // On a low screen the words may lie under the edge.
+  useEffect(() => {
+    if (lessonWords) lessonRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [lessonWords])
+
   const finished = shelf === 'finished'
   const unseen = unseenFinished(progress)
   const shownGame = gameQuests(kind, finished)
@@ -142,6 +162,13 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onSee
     setWizardStep('what')
   }
 
+  function toggleCard(id: string) {
+    setOpenId(openId === id ? null : id)
+    if (!lesson) return
+    setExplainedId(id)
+    onLessonDone()
+  }
+
   function create(draft: QuestDraft) {
     onCreate(draft)
     setWizardStep(null)
@@ -152,10 +179,10 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onSee
 
   return (
     <>
-      <div className="stats-panel quest-panel">
+      <div className={`stats-panel quest-panel${lessonAt ? ' quest-panel--guiding' : ''}`}>
         <PlayerProgress progress={progress} language={language} labels={labels} />
         {wizardStep ? (
-          <QuestWizard type={questType} onType={setQuestType} step={wizardStep} onStep={setWizardStep} language={language} labels={labels} onCreate={create} />
+          <QuestWizard lesson={lesson} type={questType} onType={setQuestType} step={wizardStep} onStep={setWizardStep} language={language} labels={labels} onCreate={create} />
         ) : (
           <>
             {created !== null && (
@@ -182,6 +209,7 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onSee
               ]}
               value={shelf}
               language={language}
+              inert={lessonAt !== null}
               onSelect={(next) => {
                 setShelf(next)
                 if (next === 'finished') onSeeFinished()
@@ -197,6 +225,7 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onSee
                 ]}
                 value={kind}
                 language={language}
+                inert={lessonAt !== null}
                 onSelect={setKind}
               />
             )}
@@ -231,7 +260,8 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onSee
                       done={finished}
                       status={today ? labels.markedToday : undefined}
                       open={canMark && openId === quest.id}
-                      onToggle={canMark ? () => setOpenId(openId === quest.id ? null : quest.id) : undefined}
+                      onToggle={canMark ? () => toggleCard(quest.id) : undefined}
+                      guided={lessonAt === 'card'}
                     >
                       <button
                         type="button"
@@ -250,8 +280,17 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onSee
             ) : (
               <p className="quest-empty">{empty}</p>
             )}
+            {lessonWords && (
+              <p className="lesson-words" role="status" ref={lessonRef} key={lessonWords}>{lessonWords}</p>
+            )}
             {!finished && (
-              <button type="button" className="enter-button character-continue quest-new" onClick={startWizard}>
+              <button
+                type="button"
+                className={`enter-button character-continue quest-new${lessonAt === 'new' ? ' is-guided' : ''}`}
+                inert={lessonAt === 'card'}
+                onClick={startWizard}
+              >
+                {lessonAt === 'new' && <span className="guide-frame guide-frame--dark" aria-hidden="true" />}
                 <span className="button-flourish" aria-hidden="true">✦</span>
                 <span>{labels.newQuest}</span>
                 <span className="button-flourish" aria-hidden="true">✦</span>
@@ -260,7 +299,7 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onSee
           </>
         )}
       </div>
-      <BackButton label={labels.back} onClick={goBack} />
+      <BackButton label={labels.back} inert={lessonAt !== null} onClick={goBack} />
     </>
   )
 }

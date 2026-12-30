@@ -941,6 +941,57 @@
   }
 }
 
+/* The same light in the Quest Log, where the first quest is made: round the button, the card or the field to touch. */
+.guide-frame {
+  position: absolute;
+  inset: -4px;
+  border-radius: 9px;
+  pointer-events: none;
+}
+
+.guide-frame--dark {
+  box-shadow: 0 0 0 200vmax rgba(10, 6, 20, 0.8);
+  animation: guide-dark 900ms ease-out 700ms backwards;
+}
+
+.guide-frame::after,
+.quest-field__input--guided {
+  box-shadow:
+    0 0 0 2px #ffd585,
+    0 0 18px 5px rgba(255, 190, 96, 0.85);
+  animation: guide-pulse 1600ms ease-in-out infinite alternate;
+}
+
+.guide-frame::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: '';
+}
+
+.quest-field__input--guided {
+  animation-name: guide-pulse-shadow;
+}
+
+@keyframes guide-pulse-shadow {
+  from {
+    box-shadow:
+      0 0 0 2px rgba(255, 213, 133, 0.45),
+      0 0 10px 2px rgba(255, 190, 96, 0.4);
+  }
+}
+
+.lesson-words {
+  position: relative;
+  z-index: 6;
+  margin: 4px 0;
+  color: #fff0d2;
+  font: 700 17px/1.35 Georgia, 'Times New Roman', serif;
+  text-align: center;
+  text-shadow: 0 1px 2px rgba(37, 22, 42, 0.9), 0 0 12px rgba(37, 22, 42, 0.7);
+  text-wrap: balance;
+}
+
 /* The experience towards the next level: a groove along the light ledge on top of the cells, filled with gold.
    It has the box of the cells, so it keeps its place on the ledge whatever the screen. */
 .home-xp {
@@ -1850,6 +1901,24 @@
   grid-row: 1 / span 2;
   align-self: start;
   margin: max(12px, env(safe-area-inset-top)) 0 0;
+}
+
+/* While a new player is led, the dark round the guided thing covers the knife too, but not the words. */
+.stats-panel.quest-panel--guiding {
+  z-index: 4;
+}
+
+.quest-panel--guiding .is-guided {
+  z-index: 5;
+}
+
+.quest-panel--guiding .quest-created {
+  position: relative;
+  z-index: 6;
+}
+
+.quest-type--later {
+  opacity: 0.45;
 }
 
 /* Active or finished quests, and under Active the main or side ones: magic buttons of one size, with a colour each. */
@@ -3690,6 +3759,9 @@
   .quest-preview,
   .home-tab__guide,
   .home-tab__guide::after,
+  .guide-frame,
+  .guide-frame::after,
+  .quest-field__input--guided,
   .quest-tab__badge,
   .auth-card--body,
   .body-panel,

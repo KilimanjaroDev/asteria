@@ -248,6 +248,10 @@ const translations = {
     markQuestDone: 'Quest done',
     markStepDone: 'Step done',
     newQuest: 'New Quest',
+    lessonNew: 'Here you make quests of your own. Let us create the first one.',
+    lessonName: 'Think of a small thing you can do today, and write it down.',
+    lessonCard: 'This is your quest. Touch its card.',
+    lessonMark: 'When you have really done it, touch the card again and press “Quest done”: the reward is yours.',
     wizardWhatQuestion: 'What do you want to do?',
     deedType: 'Do It Once',
     deedTypeHint: 'A simple deed: collect a parcel, call a friend.',
@@ -540,6 +544,10 @@ const translations = {
     markQuestDone: 'Квест виконано',
     markStepDone: 'Крок виконано',
     newQuest: 'Новий квест',
+    lessonNew: 'Тут створюють власні квести. Створімо перший.',
+    lessonName: 'Придумай невелику справу на сьогодні та запиши її.',
+    lessonCard: 'Це твій квест. Торкнися картки.',
+    lessonMark: 'Коли справді зробиш справу, відкрий картку знову й натисни «Квест виконано»: нагорода твоя.',
     wizardWhatQuestion: 'Що ти хочеш зробити?',
     deedType: 'Зробити один раз',
     deedTypeHint: 'Проста справа: забрати посилку, подзвонити другу.',
@@ -725,6 +733,8 @@ function App() {
   const [questNews, setQuestNews] = useState(true)
   /** A new player is led to the Quest Log: until it is first opened, everything else on the main screen is dark and dead. */
   const [questLogFound, setQuestLogFound] = useState(false)
+  /** In the Quest Log the player is led on: to make a first simple deed and to open its card. */
+  const [questLessonDone, setQuestLessonDone] = useState(false)
   const guiding = showHomeScreen && !showSection && !questLogFound
   /** The Inventory: the stone wardrobe over the main screen. */
   const [showInventory, setShowInventory] = useState(false)
@@ -1302,6 +1312,8 @@ function App() {
                   progress={progress}
                   language={language}
                   labels={text}
+                  lesson={!questLessonDone}
+                  onLessonDone={() => setQuestLessonDone(true)}
                   onCreate={(draft) => setProgress((now) => addQuest(now, draft))}
                   onStep={(id) => {
                     void pickSound.play()

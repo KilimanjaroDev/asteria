@@ -26,6 +26,7 @@ import { STATS, type StatId } from './stats'
 
 export type WizardLabels = Record<
   | 'newQuest'
+  | 'lessonName'
   | 'wizardWhatQuestion'
   | 'questsMain'
   | 'questsSide'
@@ -125,6 +126,8 @@ function Counter({ value, min, max, labelledBy, labels, onChange }: CounterProps
 }
 
 type QuestWizardProps = {
+  /** The first quest of a new player: a simple deed, with the way pointed out. */
+  lesson: boolean
   /** What the quest is; the Quest Log keeps it with the step. */
   type: QuestType
   onType: (type: QuestType) => void
@@ -141,7 +144,7 @@ type QuestWizardProps = {
  * first screen, with its name alone; a habit is asked how often and what it trains; a great goal everything.
  * The reward is the game's to work out.
  */
-export function QuestWizard({ type, onType, step, onStep: setStep, language, labels, onCreate }: QuestWizardProps) {
+export function QuestWizard({ lesson, type, onType, step, onStep: setStep, language, labels, onCreate }: QuestWizardProps) {
   const [area, setArea] = useState<QuestArea | null>(null)
   const [name, setName] = useState('')
   const [firstStep, setFirstStep] = useState('')
@@ -243,7 +246,7 @@ export function QuestWizard({ type, onType, step, onStep: setStep, language, lab
       {step === 'what' && (
         <div className="magic-cards quest-types" role="radiogroup" aria-labelledby="quest-wizard-question">
           {QUEST_TYPES.map((id) => (
-            <label key={id} className={`stat-card magic-card quest-tab quest-type quest-type--${id}`}>
+            <label key={id} className={`stat-card magic-card quest-tab quest-type quest-type--${id}${lesson && id !== type ? ' quest-type--later' : ''}`} inert={lesson && id !== type}>
               <input
                 type="radio"
                 name="quest-new-type"
@@ -263,10 +266,12 @@ export function QuestWizard({ type, onType, step, onStep: setStep, language, lab
 
       {step === 'what' && (
         <div className="quest-fields">
+          {lesson && <p className="lesson-words" id="quest-new-lesson">{labels.lessonName}</p>}
           <label className="quest-field">
             <span className="quest-field__label">{labels.questName}</span>
             <input
-              className="name-input quest-field__input"
+              className={`name-input quest-field__input${lesson && !canGoOn ? ' quest-field__input--guided' : ''}`}
+              aria-describedby={lesson ? 'quest-new-lesson' : undefined}
               value={name}
               maxLength={40}
               placeholder={labels[`${type}NamePlaceholder`]}
@@ -502,6 +507,7 @@ export function QuestWizard({ type, onType, step, onStep: setStep, language, lab
       )}
 
       <button type="button" className="enter-button character-continue quest-wizard__next" disabled={!canGoOn} onClick={goOn}>
+        {lesson && canGoOn && <span className="guide-frame" aria-hidden="true" />}
         <span className="button-flourish" aria-hidden="true">✦</span>
         <span>{last ? labels.createQuest : labels.wizardNext}</span>
         <span className="button-flourish" aria-hidden="true">✦</span>

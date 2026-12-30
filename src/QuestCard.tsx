@@ -16,14 +16,17 @@ type QuestCardProps = {
   /** Set for a card that opens at a touch: whether it is open, and what a touch does. */
   open?: boolean
   onToggle?: () => void
+  /** The lesson of a new player points at this card, and the rest of the screen is dark. */
+  guided?: boolean
   /** What an open card shows under the reward: the button that marks the quest or its step as done. */
   children?: ReactNode
 }
 
 /** A quest on the parchment of the cards, with its reward; a finished one is sealed. */
-export function QuestCard({ name, text, language, reward, notes, labels, done, status, open, onToggle, children }: QuestCardProps) {
+export function QuestCard({ name, text, language, reward, notes, labels, done, status, open, onToggle, guided, children }: QuestCardProps) {
   return (
-    <li className={`quest-card${done ? ' quest-card--done' : ''}${onToggle ? ' quest-card--touch' : ''}`}>
+    <li className={`quest-card${done ? ' quest-card--done' : ''}${onToggle ? ' quest-card--touch' : ''}${guided ? ' is-guided' : ''}`}>
+      {guided && <span className="guide-frame guide-frame--dark" aria-hidden="true" />}
       <h3 className="quest-card__name" lang={language}>
         {onToggle ? (
           <button type="button" className="quest-card__toggle" aria-expanded={open} onClick={onToggle}>{name}</button>
