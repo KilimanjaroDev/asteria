@@ -11,15 +11,26 @@ type QuestCardProps = {
   notes?: readonly string[]
   labels: Record<'reward' | 'gold' | 'questDone', string>
   done?: boolean
-  /** A button of the card, such as the one that marks a step as done. */
+  /** A short word at the end of the reward line, such as that today's step is done. */
+  status?: string
+  /** Set for a card that opens at a touch: whether it is open, and what a touch does. */
+  open?: boolean
+  onToggle?: () => void
+  /** What an open card shows under the reward: the button that marks the quest or its step as done. */
   children?: ReactNode
 }
 
 /** A quest on the parchment of the cards, with its reward; a finished one is sealed. */
-export function QuestCard({ name, text, language, reward, notes, labels, done, children }: QuestCardProps) {
+export function QuestCard({ name, text, language, reward, notes, labels, done, status, open, onToggle, children }: QuestCardProps) {
   return (
-    <li className={`quest-card${done ? ' quest-card--done' : ''}`}>
-      <h3 className="quest-card__name" lang={language}>{name}</h3>
+    <li className={`quest-card${done ? ' quest-card--done' : ''}${onToggle ? ' quest-card--touch' : ''}`}>
+      <h3 className="quest-card__name" lang={language}>
+        {onToggle ? (
+          <button type="button" className="quest-card__toggle" aria-expanded={open} onClick={onToggle}>{name}</button>
+        ) : (
+          name
+        )}
+      </h3>
       {[text ?? []].flat().map((line) => (
         <p key={line} className="quest-card__text">{line}</p>
       ))}
@@ -33,8 +44,10 @@ export function QuestCard({ name, text, language, reward, notes, labels, done, c
         </span>
         <span className="quest-card__xp">+{reward.xp} XP</span>
         {done && <span className="quest-card__seal">{labels.questDone}</span>}
-        {children}
+        {status && <span className="quest-card__today">{status}</span>}
+        {onToggle && <span className="quest-card__chevron" aria-hidden="true" />}
       </p>
+      {open && children}
     </li>
   )
 }

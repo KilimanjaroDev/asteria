@@ -19,7 +19,8 @@ type Labels = WizardLabels &
     | 'noMainQuests'
     | 'noSideQuests'
     | 'noFinishedQuests'
-    | 'markDone'
+    | 'markQuestDone'
+    | 'markStepDone'
     | 'questCreated'
     | 'markedToday'
     | 'unseenQuests'
@@ -109,6 +110,8 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onSee
   const [kind, setKind] = useState<QuestKind>(() => (waiting('main') || !waiting('side') ? 'main' : 'side'))
   /** The question of the new quest on the screen; null while the list is shown. */
   const [wizardStep, setWizardStep] = useState<WizardStep | null>(null)
+  /** The player's quest whose card is open, with the button that marks it as done; one at a time. */
+  const [openId, setOpenId] = useState<string | null>(null)
   /** The name of the quest just made, for the word that it is made; null once that has faded. */
   const [created, setCreated] = useState<string | null>(null)
 
@@ -201,37 +204,39 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onSee
                     done={finished}
                   />
                 ))}
-                {shownPlayer.map((quest) => (
-                  <QuestCard
-                    key={quest.id}
-                    name={quest.name}
-                    text={questPlan(quest, labels)}
-                    language={language}
-                    reward={quest.reward}
-                    notes={[
-                      ...questNotes(quest, labels, quest.frequency ? quest.stepsDone : undefined),
-                      ...(!finished && quest.streak >= 2 ? [labels.questStreak.replace('{n}', String(quest.streak))] : []),
-                    ]}
-                    labels={labels}
-                    done={finished}
-                  >
-                    {!finished &&
-                      (doneToday(quest) ? (
-                        <span className="quest-card__today">{labels.markedToday}</span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="quest-card__mark"
-                          onClick={(event) => {
-                            pulse(event.currentTarget)
-                            onStep(quest.id)
-                          }}
-                        >
-                          {labels.markDone}
-                        </button>
-                      ))}
-                  </QuestCard>
-                ))}
+                {shownPlayer.map((quest) => {
+                  const today = !finished && doneToday(quest)
+                  const canMark = !finished && !today
+                  return (
+                    <QuestCard
+                      key={quest.id}
+                      name={quest.name}
+                      text={questPlan(quest, labels)}
+                      language={language}
+                      reward={quest.reward}
+                      notes={[
+                        ...questNotes(quest, labels, quest.frequency ? quest.stepsDone : undefined),
+                        ...(!finished && quest.streak >= 2 ? [labels.questStreak.replace('{n}', String(quest.streak))] : []),
+                      ]}
+                      labels={labels}
+                      done={finished}
+                      status={today ? labels.markedToday : undefined}
+                      open={canMark && openId === quest.id}
+                      onToggle={canMark ? () => setOpenId(openId === quest.id ? null : quest.id) : undefined}
+                    >
+                      <button
+                        type="button"
+                        className="quest-card__mark"
+                        onClick={() => {
+                          setOpenId(null)
+                          onStep(quest.id)
+                        }}
+                      >
+                        {quest.frequency ? labels.markStepDone : labels.markQuestDone}
+                      </button>
+                    </QuestCard>
+                  )
+                })}
               </ul>
             ) : (
               <p className="quest-empty">{empty}</p>

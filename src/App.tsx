@@ -245,7 +245,8 @@ const translations = {
     noMainQuests: 'No main quests yet.',
     noSideQuests: 'No side quests now.',
     noFinishedQuests: 'Nothing is finished yet.',
-    markDone: 'Done',
+    markQuestDone: 'Quest done',
+    markStepDone: 'Step done',
     newQuest: 'New Quest',
     wizardKindQuestion: 'What kind of quest is it?',
     mainQuestHint: 'Your great goal.',
@@ -531,7 +532,8 @@ const translations = {
     noMainQuests: 'Головних квестів ще немає.',
     noSideQuests: 'Другорядних квестів зараз немає.',
     noFinishedQuests: 'Готових квестів ще немає.',
-    markDone: 'Виконано',
+    markQuestDone: 'Квест виконано',
+    markStepDone: 'Крок виконано',
     newQuest: 'Новий квест',
     wizardKindQuestion: 'Який це квест?',
     mainQuestHint: 'Твоя велика ціль.',
@@ -711,6 +713,9 @@ function App() {
   const [progress, setProgress] = useState(START_PROGRESS)
   /** Something in the Quest Log waits for the player: its cell pulses until it is opened. */
   const [questNews, setQuestNews] = useState(true)
+  /** A new player is led to the Quest Log: until it is first opened, everything else on the main screen is dark and dead. */
+  const [questLogFound, setQuestLogFound] = useState(false)
+  const guiding = showHomeScreen && !showSection && !questLogFound
   /** The Inventory: the stone wardrobe over the main screen. */
   const [showInventory, setShowInventory] = useState(false)
   /** The window of the Inventory in the view: what is worn, the things that are not worn, or the shop. */
@@ -818,6 +823,7 @@ function App() {
   function openQuestLog() {
     setShowQuestScreen(true)
     setQuestNews(false)
+    setQuestLogFound(true)
   }
 
   function showPrototypeMessage(message: string) {
@@ -1063,7 +1069,7 @@ function App() {
                 </p>
               )}
               {showHomeScreen && !showSection && !showInventory && (
-                <button type="button" className="settings-button" aria-label={text.settings} aria-haspopup="dialog" onClick={() => setShowSettings(true)}>
+                <button type="button" className="settings-button" inert={guiding} aria-label={text.settings} aria-haspopup="dialog" onClick={() => setShowSettings(true)}>
                   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                     <path
                       fillRule="evenodd"
@@ -1099,13 +1105,14 @@ function App() {
                 </div>
               )}
               {showHomeScreen && !showSection && (
-                <nav className="home-tabs" aria-label={text.homeTabs} inert={showInventory}>
+                <nav className={`home-tabs${guiding ? ' home-tabs--guiding' : ''}`} aria-label={text.homeTabs} inert={showInventory}>
                   {HOME_TABS.map((tab) => (
                     <button
                       key={tab}
                       type="button"
-                      className="home-tab"
+                      className={`home-tab${guiding && tab === 'quests' ? ' home-tab--guided' : ''}`}
                       lang={language}
+                      inert={guiding && tab !== 'quests'}
                       onClick={
                         tab === 'player'
                           ? () => setShowPlayerScreen(true)
@@ -1116,6 +1123,7 @@ function App() {
                               : undefined
                       }
                     >
+                      {guiding && tab === 'quests' && <span className="home-tab__guide" aria-hidden="true" />}
                       <span className="home-tab__name">{text[`${tab}Tab`]}</span>
                       {tab === 'quests' && questNews && <span className="visually-hidden">, {text.questNews}</span>}
                     </button>
@@ -1137,7 +1145,7 @@ function App() {
                   )}
                 </h2>
               )}
-              <div className="body-stage">
+              <div className="body-stage" inert={guiding}>
                 <CharacterPortrait3D
                   modelUrl={CHARACTER_MODEL_URLS[selectedGender]}
                   hairUrl={hairUrl(selectedGender, hairStyleId)}

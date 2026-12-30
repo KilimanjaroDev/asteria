@@ -897,6 +897,50 @@
   outline-offset: -2px;
 }
 
+/* The first visit of the main screen: the whole screen grows dark but for the cell of the Quest Log. The dark is one
+   great shadow around that cell, so nothing has to be cut out of a veil; it waits until the camera has stepped back. */
+.home-tabs--guiding {
+  z-index: 4;
+}
+
+.home-tab--guided {
+  z-index: 1;
+}
+
+.home-tab__guide,
+.home-tab__guide::after {
+  position: absolute;
+  inset: 11% 2% 3%;
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.home-tab__guide {
+  box-shadow: 0 0 0 200vmax rgba(10, 6, 20, 0.8);
+  animation: guide-dark 900ms ease-out 700ms backwards;
+}
+
+.home-tab__guide::after {
+  inset: 0;
+  box-shadow:
+    0 0 0 2px #ffd585,
+    0 0 18px 5px rgba(255, 190, 96, 0.85);
+  content: '';
+  animation: guide-pulse 1600ms ease-in-out infinite alternate;
+}
+
+@keyframes guide-dark {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes guide-pulse {
+  from {
+    opacity: 0.45;
+  }
+}
+
 /* The experience towards the next level: a groove along the light ledge on top of the cells, filled with gold.
    It has the box of the cells, so it keeps its place on the ledge whatever the screen. */
 .home-xp {
@@ -2156,9 +2200,61 @@
   line-height: 1.3;
 }
 
-/* The player marks a step of their own quest as done. */
+/* A touch anywhere on the card of the player's own quest opens it. */
+.quest-card--touch {
+  cursor: pointer;
+}
+
+.quest-card__toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.quest-card__toggle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+}
+
+.quest-card__toggle:focus-visible {
+  outline: none;
+}
+
+.quest-card__toggle:focus-visible::after {
+  outline: 2px solid #762d20;
+  outline-offset: 2px;
+}
+
+/* A small arrow says that the card opens. */
+.quest-card__chevron {
+  width: 9px;
+  height: 9px;
+  margin: 0 4px 4px auto;
+  border: solid #913e30;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.quest-card:has([aria-expanded='true']) .quest-card__chevron {
+  margin-bottom: -4px;
+  transform: rotate(225deg);
+}
+
+/* In the open card: the player marks their quest, or a step of it, as done. It lies over the touch area of the card. */
 .quest-card__mark {
-  margin-left: auto;
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
   padding: 6px 12px;
   border: 1px solid #946d49;
   border-radius: 4px;
@@ -3583,6 +3679,8 @@
   .settings[open],
   .quest-created,
   .quest-preview,
+  .home-tab__guide,
+  .home-tab__guide::after,
   .quest-tab__badge,
   .auth-card--body,
   .body-panel,
