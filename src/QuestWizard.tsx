@@ -18,24 +18,22 @@ import {
   type Frequency,
   type QuestArea,
   type QuestDraft,
-  type QuestKind,
   type Weekday,
 } from './progress'
-import { WIZARD_STEPS, questNotes, questPlan, type NoteLabels, type WizardStep } from './questSteps'
+import { QUEST_TYPES, WIZARD_STEPS, questNotes, questPlan, type NoteLabels, type QuestType, type WizardStep } from './questSteps'
 import { StatEmblem } from './StatEmblem'
 import { STATS, type StatId } from './stats'
 
 export type WizardLabels = Record<
   | 'newQuest'
-  | 'wizardKindQuestion'
+  | 'wizardWhatQuestion'
   | 'questsMain'
   | 'questsSide'
-  | 'mainQuestHint'
-  | 'sideQuestHint'
+  | `${QuestType}Type`
+  | `${QuestType}TypeHint`
+  | `${QuestType}NamePlaceholder`
   | 'wizardAreaQuestion'
-  | 'wizardNameQuestion'
   | 'questName'
-  | 'questNamePlaceholder'
   | 'wizardFirstStepQuestion'
   | 'firstStepHint'
   | 'firstStepPlaceholder'
@@ -75,8 +73,6 @@ export type WizardLabels = Record<
   | keyof NoteLabels,
   string
 >
-
-const STEPS = WIZARD_STEPS
 
 /** Today's day of the week and of the month: the first guess for a weekly or monthly quest. */
 function today() {
@@ -129,8 +125,9 @@ function Counter({ value, min, max, labelledBy, labels, onChange }: CounterProps
 }
 
 type QuestWizardProps = {
-  /** The kind first chosen: that of the tab the wizard was opened from. */
-  kind: QuestKind
+  /** What the quest is; the Quest Log keeps it with the step. */
+  type: QuestType
+  onType: (type: QuestType) => void
   language: string
   labels: WizardLabels
   /** The question on the screen; the Quest Log keeps it, so that its knife leads a step back. */
@@ -140,17 +137,18 @@ type QuestWizardProps = {
 }
 
 /**
- * Asks what the new quest is, one question to a screen: its kind, name, how many times it is done and what it trains.
+ * Asks what the new quest is, one question to a screen and only as many as it needs: a simple deed is made on the
+ * first screen, with its name alone; a habit is asked how often and what it trains; a great goal everything.
  * The reward is the game's to work out.
  */
-export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, labels, onCreate }: QuestWizardProps) {
-  const [kind, setKind] = useState<QuestKind>(firstKind)
+export function QuestWizard({ type, onType, step, onStep: setStep, language, labels, onCreate }: QuestWizardProps) {
   const [area, setArea] = useState<QuestArea | null>(null)
   const [name, setName] = useState('')
   const [firstStep, setFirstStep] = useState('')
   const [criteria, setCriteria] = useState('')
   const [regularSteps, setRegularSteps] = useState('')
-  const [repeated, setRepeated] = useState(false)
+  /** Whether a great goal takes several steps; a habit always does and a deed never. */
+  const [severalSteps, setSeveralSteps] = useState(false)
   const [frequency, setFrequency] = useState<Frequency>('daily')
   /** How long, in days, weeks or months by the frequency. */
   const [count, setCount] = useState(SUGGESTED_COUNT.daily)
@@ -163,7 +161,12 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
   const [time, setTime] = useState('')
   const [stats, setStats] = useState<readonly StatId[]>([])
   const questionRef = useRef<HTMLHeadingElement>(null)
-  const index = STEPS.indexOf(step)
+  const steps = WIZARD_STEPS[type]
+  const index = steps.indexOf(step)
+  const last = index === steps.length - 1
+  const isGoal = type === 'goal'
+  const kind = isGoal ? 'main' : 'side'
+  const repeated = type === 'habit' || (isGoal && severalSteps)
 
   // The question of a new step is read out and the view starts from it.
   const firstShown = useRef(true)
@@ -178,21 +181,22 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
   const weekdays = frequency === 'fewWeekly' ? fewDays : frequency === 'weekly' ? [weekday] : []
   const draft: QuestDraft = {
     kind,
-    area: area ?? AREAS[0],
+    // Words of a goal the player has turned away from are left behind.
+    area: isGoal ? area : null,
     name,
-    firstStep,
-    criteria,
-    regularSteps,
+    firstStep: isGoal ? firstStep : '',
+    criteria: isGoal ? criteria : '',
+    regularSteps: isGoal ? regularSteps : '',
     frequency: repeated ? frequency : null,
     steps: repeated ? stepsOf(frequency, count, weekdays) : 1,
-    stats,
+    stats: type === 'deed' ? [] : stats,
     schedule: repeated ? { weekdays, monthDay: frequency === 'monthly' ? monthDay : null, time } : null,
   }
   const tooFewDays = repeated && frequency === 'fewWeekly' && fewDays.length < MIN_FEW_WEEKDAYS
   const canGoOn =
     step === 'area'
       ? area !== null
-      : step === 'name'
+      : step === 'what'
         ? name.trim().length > 0
         : step === 'criteria'
           ? criteria.trim().length > 0
@@ -204,8 +208,8 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
 
   function goOn() {
     if (!canGoOn) return
-    if (step === 'summary') onCreate(draft)
-    else setStep(STEPS[index + 1])
+    if (last) onCreate(draft)
+    else setStep(steps[index + 1])
   }
 
   function chooseFrequency(next: Frequency) {
@@ -216,13 +220,12 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
   const countLabel = { days: labels.daysTotal, weeks: labels.weeksTotal, months: labels.monthsTotal }[UNIT_OF[frequency]]
 
   const question = {
-    kind: labels.wizardKindQuestion,
+    what: labels.wizardWhatQuestion,
     area: labels.wizardAreaQuestion,
-    name: labels.wizardNameQuestion,
     firstStep: labels.wizardFirstStepQuestion,
     criteria: labels.wizardCriteriaQuestion,
     regularSteps: labels.wizardRegularStepsQuestion,
-    repeat: labels.wizardRepeatQuestion,
+    repeat: isGoal ? labels.wizardRepeatQuestion : `${labels.howOften}?`,
     stats: labels.wizardStatsQuestion,
     summary: labels.wizardSummary,
   }[step]
@@ -231,30 +234,53 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
     <div className="quest-wizard">
       <div className="quest-wizard__top">
         <p className="quest-wizard__title" lang={language}>{labels.newQuest}</p>
-        <p className="quest-wizard__count" aria-hidden="true">{index + 1} / {STEPS.length}</p>
+        {steps.length > 1 && <p className="quest-wizard__count" aria-hidden="true">{index + 1} / {steps.length}</p>}
       </div>
       <h2 className="quest-wizard__question" ref={questionRef} tabIndex={-1} id="quest-wizard-question">
         {question}
       </h2>
 
-      {step === 'kind' && (
-        <div className="magic-cards quest-tabs" role="radiogroup" aria-labelledby="quest-wizard-question">
-          {(['main', 'side'] as const).map((id) => (
-            <label key={id} className={`stat-card magic-card quest-tab quest-tab--${id} quest-kind`}>
+      {step === 'what' && (
+        <div className="magic-cards quest-types" role="radiogroup" aria-labelledby="quest-wizard-question">
+          {QUEST_TYPES.map((id) => (
+            <label key={id} className={`stat-card magic-card quest-tab quest-type quest-type--${id}`}>
               <input
                 type="radio"
-                name="quest-new-kind"
+                name="quest-new-type"
                 value={id}
-                checked={kind === id}
+                checked={type === id}
                 onChange={(event) => {
-                  setKind(id)
+                  onType(id)
                   if (event.target.parentElement) pulse(event.target.parentElement)
                 }}
               />
-              <span className="magic-card__name" lang={language}>{id === 'main' ? labels.questsMain : labels.questsSide}</span>
-              <span className="quest-kind__hint">{id === 'main' ? labels.mainQuestHint : labels.sideQuestHint}</span>
+              <span className="magic-card__name" lang={language}>{labels[`${id}Type`]}</span>
+              <span className="quest-type__hint">{labels[`${id}TypeHint`]}</span>
             </label>
           ))}
+        </div>
+      )}
+
+      {step === 'what' && (
+        <div className="quest-fields">
+          <label className="quest-field">
+            <span className="quest-field__label">{labels.questName}</span>
+            <input
+              className="name-input quest-field__input"
+              value={name}
+              maxLength={40}
+              placeholder={labels[`${type}NamePlaceholder`]}
+              autoComplete="off"
+              enterKeyHint={last ? 'done' : 'next'}
+              onChange={(event) => setName(event.target.value)}
+              onKeyDown={(event) => {
+                // The Quest Log lies inside the form of the scene: Enter goes on here instead of sending that.
+                if (event.key !== 'Enter') return
+                event.preventDefault()
+                goOn()
+              }}
+            />
+          </label>
         </div>
       )}
 
@@ -277,29 +303,6 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
               <span className="magic-card__name" lang={language}>{labels[`${id}Area`]}</span>
             </label>
           ))}
-        </div>
-      )}
-
-      {step === 'name' && (
-        <div className="quest-fields">
-          <label className="quest-field">
-            <span className="quest-field__label">{labels.questName}</span>
-            <input
-              className="name-input quest-field__input"
-              value={name}
-              maxLength={40}
-              placeholder={labels.questNamePlaceholder}
-              autoComplete="off"
-              enterKeyHint="next"
-              onChange={(event) => setName(event.target.value)}
-              onKeyDown={(event) => {
-                // The Quest Log lies inside the form of the scene: Enter goes on here instead of sending that.
-                if (event.key !== 'Enter') return
-                event.preventDefault()
-                goOn()
-              }}
-            />
-          </label>
         </div>
       )}
 
@@ -353,7 +356,7 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
 
       {step === 'repeat' && (
         <>
-          <div className="magic-cards quest-tabs" role="radiogroup" aria-labelledby="quest-wizard-question">
+          {isGoal && <div className="magic-cards quest-tabs" role="radiogroup" aria-labelledby="quest-wizard-question">
             {[false, true].map((several) => (
               <label key={String(several)} className={`stat-card magic-card quest-tab quest-tab--${several ? 'side' : 'main'}`}>
                 <input
@@ -361,18 +364,18 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
                   name="quest-new-repeat"
                   checked={repeated === several}
                   onChange={(event) => {
-                    setRepeated(several)
+                    setSeveralSteps(several)
                     if (event.target.parentElement) pulse(event.target.parentElement)
                   }}
                 />
                 <span className="magic-card__name" lang={language}>{several ? labels.repeated : labels.once}</span>
               </label>
             ))}
-          </div>
+          </div>}
           {repeated && (
             <>
-              <p className="quest-field__label" id="quest-new-often">{labels.howOften}</p>
-              <div className="magic-cards quest-often" role="radiogroup" aria-labelledby="quest-new-often">
+              {isGoal && <p className="quest-field__label" id="quest-new-often">{labels.howOften}</p>}
+              <div className="magic-cards quest-often" role="radiogroup" aria-labelledby={isGoal ? 'quest-new-often' : 'quest-wizard-question'}>
                 {FREQUENCIES.map((id) => (
                   <label key={id} className="stat-card magic-card quest-tab">
                     <input
@@ -500,7 +503,7 @@ export function QuestWizard({ kind: firstKind, step, onStep: setStep, language, 
 
       <button type="button" className="enter-button character-continue quest-wizard__next" disabled={!canGoOn} onClick={goOn}>
         <span className="button-flourish" aria-hidden="true">✦</span>
-        <span>{step === 'summary' ? labels.createQuest : labels.wizardNext}</span>
+        <span>{last ? labels.createQuest : labels.wizardNext}</span>
         <span className="button-flourish" aria-hidden="true">✦</span>
       </button>
     </div>

@@ -1,9 +1,18 @@
 import type { Frequency, QuestArea, QuestDraft, Weekday } from './progress'
 import type { StatId } from './stats'
 
-/** The questions of a new quest, one to a screen. */
-export const WIZARD_STEPS = ['kind', 'area', 'name', 'firstStep', 'criteria', 'regularSteps', 'repeat', 'stats', 'summary'] as const
-export type WizardStep = (typeof WIZARD_STEPS)[number]
+/** What the player wants to do: a simple deed done once, something done regularly, or a great goal. */
+export const QUEST_TYPES = ['deed', 'habit', 'goal'] as const
+export type QuestType = (typeof QUEST_TYPES)[number]
+
+export type WizardStep = 'what' | 'area' | 'firstStep' | 'criteria' | 'regularSteps' | 'repeat' | 'stats' | 'summary'
+
+/** The questions of a new quest, one to a screen: only as many as its type needs. All begin with the type and the name. */
+export const WIZARD_STEPS: Record<QuestType, readonly WizardStep[]> = {
+  deed: ['what'],
+  habit: ['what', 'repeat', 'stats'],
+  goal: ['what', 'area', 'firstStep', 'criteria', 'regularSteps', 'repeat', 'stats', 'summary'],
+}
 
 /** Short names of the days of the week, Monday first. */
 export type WeekdayLabel = `weekday${Weekday}`
@@ -38,13 +47,13 @@ export function questPlan(
   return lines.filter(([, words]) => words).map(([label, words]) => `${label}: ${words}`)
 }
 
-/** Lines under a quest: when and how far, and what it trains. */
+/** Lines under a quest: when and how far, and what it trains, as far as the player was asked. */
 export function questNotes(quest: Pick<QuestDraft, 'area' | 'frequency' | 'schedule' | 'steps' | 'stats'>, labels: NoteLabels, stepsDone?: number) {
   const when = questWhen(quest, labels)
   const often = quest.frequency ? `${when} · ${stepsDone === undefined ? '' : `${stepsDone} / `}${quest.steps}` : when
   return [
-    `${labels.questArea}: ${labels[`${quest.area}Area`]}`,
+    ...(quest.area ? [`${labels.questArea}: ${labels[`${quest.area}Area`]}`] : []),
     often,
-    `${labels.statsRaised}: ${quest.stats.map((stat) => labels[stat]).join(', ')}`,
+    ...(quest.stats.length ? [`${labels.statsRaised}: ${quest.stats.map((stat) => labels[stat]).join(', ')}`] : []),
   ]
 }

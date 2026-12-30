@@ -1990,13 +1990,22 @@
   margin-top: 4px;
 }
 
-/* Main or side: the name and under it what it means. */
-.quest-kind.magic-card {
-  min-height: 78px;
+/* What the player wants to do: three wide buttons, each with an example under its name. */
+.quest-types.magic-cards {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.quest-types > .quest-type.magic-card {
+  min-height: 66px;
   row-gap: 3px;
 }
 
-.quest-kind__hint {
+.quest-types > .quest-type--deed { --path-color: #3a5c9e; }
+.quest-types > .quest-type--habit { --path-color: #4f7a35; }
+.quest-types > .quest-type--goal { --path-color: #a06a14; }
+
+.quest-type__hint {
   max-width: 100%;
   font-size: 12.5px;
   line-height: 1.25;

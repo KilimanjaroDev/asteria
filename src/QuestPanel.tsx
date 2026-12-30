@@ -4,7 +4,7 @@ import { pulse } from './cardPulse'
 import { PlayerProgress } from './PlayerProgress'
 import { QUESTS, doneToday, isFinished, unseenFinished, type Progress, type QuestDraft, type QuestId, type QuestKind } from './progress'
 import { QuestCard } from './QuestCard'
-import { WIZARD_STEPS, questNotes, questPlan, type WizardStep } from './questSteps'
+import { WIZARD_STEPS, questNotes, questPlan, type QuestType, type WizardStep } from './questSteps'
 import { QuestWizard, type WizardLabels } from './QuestWizard'
 
 type Labels = WizardLabels &
@@ -110,6 +110,8 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onSee
   const [kind, setKind] = useState<QuestKind>(() => (waiting('main') || !waiting('side') ? 'main' : 'side'))
   /** The question of the new quest on the screen; null while the list is shown. */
   const [wizardStep, setWizardStep] = useState<WizardStep | null>(null)
+  /** What the new quest is; it decides which questions are asked. */
+  const [questType, setQuestType] = useState<QuestType>('deed')
   /** The player's quest whose card is open, with the button that marks it as done; one at a time. */
   const [openId, setOpenId] = useState<string | null>(null)
   /** The name of the quest just made, for the word that it is made; null once that has faded. */
@@ -129,8 +131,15 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onSee
 
   function goBack() {
     if (wizardStep === null) return onClose()
-    const index = WIZARD_STEPS.indexOf(wizardStep)
-    setWizardStep(index ? WIZARD_STEPS[index - 1] : null)
+    const steps = WIZARD_STEPS[questType]
+    const index = steps.indexOf(wizardStep)
+    setWizardStep(index > 0 ? steps[index - 1] : null)
+  }
+
+  function startWizard() {
+    // Great goals are the main quests, so that tab offers one first.
+    setQuestType(kind === 'main' ? 'goal' : 'deed')
+    setWizardStep('what')
   }
 
   function create(draft: QuestDraft) {
@@ -146,7 +155,7 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onSee
       <div className="stats-panel quest-panel">
         <PlayerProgress progress={progress} language={language} labels={labels} />
         {wizardStep ? (
-          <QuestWizard kind={kind} step={wizardStep} onStep={setWizardStep} language={language} labels={labels} onCreate={create} />
+          <QuestWizard type={questType} onType={setQuestType} step={wizardStep} onStep={setWizardStep} language={language} labels={labels} onCreate={create} />
         ) : (
           <>
             {created !== null && (
@@ -242,7 +251,7 @@ export function QuestPanel({ progress, language, labels, onCreate, onStep, onSee
               <p className="quest-empty">{empty}</p>
             )}
             {!finished && (
-              <button type="button" className="enter-button character-continue quest-new" onClick={() => setWizardStep(WIZARD_STEPS[0])}>
+              <button type="button" className="enter-button character-continue quest-new" onClick={startWizard}>
                 <span className="button-flourish" aria-hidden="true">✦</span>
                 <span>{labels.newQuest}</span>
                 <span className="button-flourish" aria-hidden="true">✦</span>

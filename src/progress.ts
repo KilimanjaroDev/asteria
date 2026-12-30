@@ -125,7 +125,8 @@ export const STAT_XP_PER_POINT = 100
 /** What the player says about a new quest; the game works out the reward. */
 export type QuestDraft = {
   kind: QuestKind
-  area: QuestArea
+  /** Only a great goal is asked for its area of life. */
+  area: QuestArea | null
   name: string
   /** The first step towards the goal, if the player has named one. */
   firstStep: string
@@ -136,6 +137,7 @@ export type QuestDraft = {
   /** Null: done once. */
   frequency: Frequency | null
   steps: number
+  /** None for a simple deed: it pays only experience and gold. */
   stats: readonly StatId[]
   /** When its steps fall; null for a quest done once. */
   schedule: QuestSchedule | null
